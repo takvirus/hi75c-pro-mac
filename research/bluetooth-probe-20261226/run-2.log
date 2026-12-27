@@ -1,0 +1,20 @@
+   0.000  probe started, listening for 10 s, request: none
+   0.009  Input Monitoring check: granted
+   0.009  wired keyboard: 0 HID services (looked up only)
+   0.009  wireless vendor id: 1 HID services, kIOReturnSuccess
+   0.011  device 0: LB Hi75C Pro 5.0 , Bluetooth Low Energy, 0x3554:0xFA07, descriptor of 246 bytes
+   0.011    input report 0x01: 8 bytes, usage pages 0x0007 0x00FF
+   0.011    input report 0x02: 20 bytes, usage pages 0x0007
+   0.011    input report 0x03: 2 bytes, usage pages 0x000C
+   0.011    input report 0x04: 1 bytes, usage pages 0x0001
+   0.011    input report 0x05: 6 bytes, usage pages 0x0001 0x0009
+   0.011    input report 0x13: 19 bytes, usage pages 0xFF02
+   0.011    output report 0x01: 1 bytes, usage pages 0x0008
+   0.011    output report 0x13: 19 bytes, usage pages 0xFF02
+   0.011    bytes are kept for input reports: none
+   0.011    note: no input report is known to be purely vendor-defined: no bytes are kept, only counts
+   0.023  device 0: open 0x00000000 kIOReturnSuccess
+   0.025  listening
+  10.634  listening time is over
+  10.636  device 0: closed kIOReturnSuccess, 0 vendor reports kept, counted only: 0x01: 8
+  10.636  finished

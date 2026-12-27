@@ -1,0 +1,68 @@
+Hi75C Pro {version} — ứng dụng chỉnh bàn phím LEOBOG Hi75C Pro
+============================================================
+
+Đây là ứng dụng tự làm, không phải của hãng LEOBOG. Mới được thử trên một
+chiếc bàn phím. Dùng thì tự chịu rủi ro.
+
+
+MÁY CẦN CÓ
+- Mac chip Apple (M1 trở lên). Không chạy trên Mac Intel.
+- macOS 26 trở lên.
+- Bàn phím LEOBOG Hi75C Pro. Ứng dụng không nhận bàn phím khác.
+
+
+CÀI
+1. Kéo "Hi75C Pro" vào thư mục Applications ngay bên cạnh.
+2. Mở thư mục Applications (Ứng dụng), bấm đúp "Hi75C Pro".
+3. macOS sẽ báo không xác minh được ứng dụng. Bấm "Xong".
+4. Mở Cài đặt hệ thống > Quyền riêng tư & Bảo mật, kéo xuống cuối, bấm
+   "Vẫn mở" cạnh dòng nhắc tới Hi75C Pro, rồi nhập mật khẩu máy.
+   Mỗi bản chỉ phải làm một lần. Bước này của macOS, ứng dụng không làm
+   thay được.
+
+
+LẦN ĐẦU DÙNG
+Ứng dụng mở phần "Hướng dẫn cài đặt" và dẫn bạn qua từng bước:
+1. Cắm dây: cắm dây USB-C và gạt công tắc bàn phím sang chế độ dây.
+2. Đo bàn phím: bấm vài phím Fn theo lời nhắc, chừng hai phút. Mỗi chiếc
+   bàn phím chỉ phải đo một lần.
+3. Sao lưu: lưu lại cài đặt đang có trước khi chỉnh. Bản này luôn được
+   giữ.
+4. Bluetooth: không bắt buộc, chỉ cần nếu bạn muốn xem pin khi dùng
+   không dây.
+
+Có thể bấm "Cài đặt sau" lúc nào cũng được; lần mở sau, ứng dụng quay lại
+đúng bước đó. Muốn xem lại: menu Hi75C Pro > "Hướng dẫn cài đặt…".
+
+Cắm dây thì không cần cấp quyền nào cho ứng dụng.
+
+
+DÙNG BLUETOOTH
+Qua Bluetooth ứng dụng chỉ XEM được pin và cài đặt, không chỉnh được.
+Muốn chỉnh thì cắm dây.
+
+Để xem pin, macOS đòi quyền "Giám sát đầu vào". Ứng dụng chỉ xin khi bạn
+bấm nút "Xin quyền". Cho quyền xong mà ứng dụng chưa nhận ra thì thoát
+rồi mở lại.
+
+Cài bản mới đè lên bản cũ thì phải cho quyền lại: trong danh sách Giám sát
+đầu vào, chọn Hi75C Pro, bấm dấu − để bỏ, rồi bấm dấu + để thêm lại.
+
+Ứng dụng không ghi lại và không gửi đi phím bạn gõ. Nó chỉ đọc kênh
+trạng thái riêng của bàn phím.
+
+
+SAO LƯU
+Trước mỗi lần ghi, ứng dụng tự lưu một bản cài đặt cũ. Xem và khôi phục
+ở mục "Sao lưu và khôi phục", cuối thẻ "Bàn phím". Muốn tự lưu thêm một
+bản thì bấm "Sao lưu ngay" ở đó.
+
+Ứng dụng luôn giữ bản gốc, tức cài đặt trước khi ứng dụng ghi vào bàn phím
+lần đầu, và các bản bạn tự sao lưu. Trong các bản tự động, ứng dụng giữ
+100 bản mới nhất, bản cũ hơn sẽ được xoá sau một lần ghi. Dữ liệu nằm ở:
+  ~/Library/Application Support/Hi75C/
+
+
+GỠ
+Kéo "Hi75C Pro" trong Applications vào Thùng rác. Muốn xoá cả dữ liệu thì
+xoá thêm thư mục ở mục Sao lưu phía trên.

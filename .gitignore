@@ -1,0 +1,18 @@
+# Build output
+.build/
+dist/
+node_modules/
+.DS_Store
+
+# Frozen copies of earlier versions, kept locally for comparison
+snapshots/
+
+# Local tool settings (hold absolute paths of this machine)
+.claude/
+
+# An early hand-over page, out of date
+report/
+
+# Research notes that quote other people's projects at length; kept locally only
+research/protocol-survey.md
+research/charles-PROTOCOL.md

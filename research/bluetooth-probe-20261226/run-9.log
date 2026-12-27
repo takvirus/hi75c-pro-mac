@@ -1,0 +1,27 @@
+   0.000  probe started, listening for 1 s, request: config
+   0.046  Input Monitoring check: granted
+   0.046  wired keyboard: 0 HID services (looked up only)
+   0.046  wireless vendor id: 1 HID services, kIOReturnSuccess
+   0.174  device 0: LB Hi75C Pro 5.0 , Bluetooth Low Energy, 0x3554:0xFA07, descriptor of 246 bytes
+   0.174    input report 0x01: 8 bytes, usage pages 0x0007 0x00FF
+   0.174    input report 0x02: 20 bytes, usage pages 0x0007
+   0.174    input report 0x03: 2 bytes, usage pages 0x000C
+   0.174    input report 0x04: 1 bytes, usage pages 0x0001
+   0.174    input report 0x05: 6 bytes, usage pages 0x0001 0x0009
+   0.174    input report 0x13: 19 bytes, usage pages 0xFF02
+   0.174    output report 0x01: 1 bytes, usage pages 0x0008
+   0.174    output report 0x13: 19 bytes, usage pages 0xFF02
+   0.174    bytes are kept for input reports: 0x13
+   0.184  device 0: open 0x00000000 kIOReturnSuccess
+   0.185  listening
+   1.231  listening time is over
+   1.235  sending config to device 0, 20 bytes with the report id first: 13 44 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 58
+   1.259  IOHIDDeviceSetReport returned 0x00000000 kIOReturnSuccess
+   1.274  device 0: vendor report 13 44 0A 00 0E 00 03 03 02 00 00 04 04 07 00 00 20 01 00 A7
+   1.289  device 0: vendor report 13 44 0A 01 0E 02 00 00 00 01 00 02 01 00 FF 02 00 01 02 7A
+   1.304  device 0: vendor report 13 44 0A 04 0E 81 FF 04 37 04 37 04 37 04 37 04 37 04 37 55
+   1.304  device 0: vendor report 13 44 0A 08 0E 07 44 07 44 04 04 04 04 04 04 04 04 04 04 35
+   6.569  4 vendor reports in 5 s, 4 of them in the expected shape
+   6.569  reply: missing packets [2, 3, 5, 6, 7, 9] of 10
+   6.570  device 0: closed kIOReturnSuccess, 4 vendor reports kept, counted only: none
+   6.570  finished

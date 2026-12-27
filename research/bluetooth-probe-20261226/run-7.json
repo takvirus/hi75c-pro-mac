@@ -1,0 +1,275 @@
+{
+  "access" : {
+    "checkBefore" : "granted",
+    "requestWasCalled" : false,
+    "result" : "granted"
+  },
+  "appVersion" : "0.4.1",
+  "devices" : [
+    {
+      "close" : {
+        "code" : "0x00000000",
+        "name" : "kIOReturnSuccess"
+      },
+      "countedOnly" : {
+
+      },
+      "loggableInputReports" : [
+        "0x13"
+      ],
+      "maxFeatureReportSize" : 1,
+      "maxInputReportSize" : 21,
+      "maxOutputReportSize" : 20,
+      "notes" : [
+
+      ],
+      "open" : {
+        "code" : "0x00000000",
+        "name" : "kIOReturnSuccess"
+      },
+      "primaryUsage" : {
+        "page" : "0x0001",
+        "usage" : "0x0006"
+      },
+      "product" : "LB Hi75C Pro 5.0 ",
+      "productID" : "0xFA07",
+      "reportDescriptor" : "05 01 09 06 A1 01 85 01 05 07 19 E0 29 E7 15 00 25 01 75 01 95 08 81 02 95 01 75 08 81 01 95 05 75 08 15 00 26 FF 00 05 07 19 00 29 FF 81 00 05 FF 09 03 75 08 95 01 81 02 95 05 75 01 05 08 19 01 29 05 91 02 95 01 75 03 91 01 C0 06 02 FF 09 02 A1 01 85 13 15 00 26 FF 00 75 08 95 13 09 02 81 00 09 02 91 00 C0 05 01 09 06 A1 01 85 02 05 07 15 00 25 01 19 00 29 9F 95 A0 75 01 81 02 C0 05 0C 09 01 A1 01 85 03 15 00 26 80 03 19 00 2A 80 03 75 10 95 01 81 00 C0 05 01 09 80 A1 01 85 04 19 81 29 83 25 01 95 03 75 01 81 02 95 01 75 05 81 01 C0 05 01 09 02 A1 01 85 05 09 01 A1 00 05 09 19 01 29 05 15 00 25 01 95 05 75 01 81 02 95 01 75 03 81 01 05 01 09 30 09 31 16 01 80 26 FF 7F 75 10 95 02 81 06 09 38 15 81 25 7F 75 08 95 01 81 06 C0 C0",
+      "reports" : [
+        {
+          "bits" : 64,
+          "bytes" : 8,
+          "id" : "0x01",
+          "kind" : "input",
+          "usagePages" : [
+            "0x0007",
+            "0x00FF"
+          ]
+        },
+        {
+          "bits" : 160,
+          "bytes" : 20,
+          "id" : "0x02",
+          "kind" : "input",
+          "usagePages" : [
+            "0x0007"
+          ]
+        },
+        {
+          "bits" : 16,
+          "bytes" : 2,
+          "id" : "0x03",
+          "kind" : "input",
+          "usagePages" : [
+            "0x000C"
+          ]
+        },
+        {
+          "bits" : 8,
+          "bytes" : 1,
+          "id" : "0x04",
+          "kind" : "input",
+          "usagePages" : [
+            "0x0001"
+          ]
+        },
+        {
+          "bits" : 48,
+          "bytes" : 6,
+          "id" : "0x05",
+          "kind" : "input",
+          "usagePages" : [
+            "0x0001",
+            "0x0009"
+          ]
+        },
+        {
+          "bits" : 152,
+          "bytes" : 19,
+          "id" : "0x13",
+          "kind" : "input",
+          "usagePages" : [
+            "0xFF02"
+          ]
+        },
+        {
+          "bits" : 8,
+          "bytes" : 1,
+          "id" : "0x01",
+          "kind" : "output",
+          "usagePages" : [
+            "0x0008"
+          ]
+        },
+        {
+          "bits" : 152,
+          "bytes" : 19,
+          "id" : "0x13",
+          "kind" : "output",
+          "usagePages" : [
+            "0xFF02"
+          ]
+        }
+      ],
+      "systemReports" : [
+        {
+          "id" : "0x01",
+          "kind" : "input",
+          "usagePages" : [
+            "0x0007",
+            "0x00FF"
+          ]
+        },
+        {
+          "id" : "0x02",
+          "kind" : "input",
+          "usagePages" : [
+            "0x0007"
+          ]
+        },
+        {
+          "id" : "0x03",
+          "kind" : "input",
+          "usagePages" : [
+            "0x000C"
+          ]
+        },
+        {
+          "id" : "0x04",
+          "kind" : "input",
+          "usagePages" : [
+            "0x0001"
+          ]
+        },
+        {
+          "id" : "0x05",
+          "kind" : "input",
+          "usagePages" : [
+            "0x0001",
+            "0x0009"
+          ]
+        },
+        {
+          "id" : "0x13",
+          "kind" : "input",
+          "usagePages" : [
+            "0xFF02"
+          ]
+        },
+        {
+          "id" : "0x01",
+          "kind" : "output",
+          "usagePages" : [
+            "0x0008"
+          ]
+        },
+        {
+          "id" : "0x13",
+          "kind" : "output",
+          "usagePages" : [
+            "0xFF02"
+          ]
+        }
+      ],
+      "transport" : "Bluetooth Low Energy",
+      "usagePairs" : [
+        {
+          "page" : "0x0001",
+          "usage" : "0x0006"
+        },
+        {
+          "page" : "0xFF02",
+          "usage" : "0x0002"
+        },
+        {
+          "page" : "0x000C",
+          "usage" : "0x0001"
+        },
+        {
+          "page" : "0x0001",
+          "usage" : "0x0080"
+        },
+        {
+          "page" : "0x0001",
+          "usage" : "0x0002"
+        },
+        {
+          "page" : "0x0001",
+          "usage" : "0x0001"
+        }
+      ],
+      "vendorFrames" : [
+        {
+          "bytes" : "13 44 0A 00 0E 00 03 03 02 00 00 04 04 07 00 00 20 01 00 A7",
+          "reportID" : "0x13",
+          "seconds" : 3.37
+        },
+        {
+          "bytes" : "13 44 0A 01 0E 02 00 00 00 01 00 02 01 00 FF 02 00 01 02 7A",
+          "reportID" : "0x13",
+          "seconds" : 3.384
+        },
+        {
+          "bytes" : "13 44 0A 05 0E 04 37 04 37 04 37 04 37 04 37 04 37 04 37 11",
+          "reportID" : "0x13",
+          "seconds" : 3.399
+        },
+        {
+          "bytes" : "13 44 0A 08 0E 07 44 07 44 04 04 04 04 04 04 04 04 04 04 35",
+          "reportID" : "0x13",
+          "seconds" : 3.414
+        }
+      ],
+      "vendorID" : "0x3554"
+    }
+  ],
+  "enumeration" : {
+    "code" : "0x00000000",
+    "name" : "kIOReturnSuccess"
+  },
+  "listen" : "listened for 3 s to 1 of 1 devices",
+  "listenSeconds" : 3,
+  "outcome" : "finished",
+  "request" : {
+    "bufferLength" : 20,
+    "bytesSent" : "13 44 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 58",
+    "deviceIndex" : 0,
+    "isReportIDInBuffer" : true,
+    "name" : "config",
+    "reply" : {
+      "matchingPackets" : 4,
+      "problem" : "missing packets [2, 3, 4, 6, 7, 9] of 10"
+    },
+    "replyFrames" : [
+      {
+        "bytes" : "13 44 0A 00 0E 00 03 03 02 00 00 04 04 07 00 00 20 01 00 A7",
+        "reportID" : "0x13",
+        "seconds" : 3.37
+      },
+      {
+        "bytes" : "13 44 0A 01 0E 02 00 00 00 01 00 02 01 00 FF 02 00 01 02 7A",
+        "reportID" : "0x13",
+        "seconds" : 3.384
+      },
+      {
+        "bytes" : "13 44 0A 05 0E 04 37 04 37 04 37 04 37 04 37 04 37 04 37 11",
+        "reportID" : "0x13",
+        "seconds" : 3.399
+      },
+      {
+        "bytes" : "13 44 0A 08 0E 07 44 07 44 04 04 04 04 04 04 04 04 04 04 35",
+        "reportID" : "0x13",
+        "seconds" : 3.414
+      }
+    ],
+    "reportIDArgument" : "0x13",
+    "result" : {
+      "code" : "0x00000000",
+      "name" : "kIOReturnSuccess"
+    },
+    "secondsToSend" : 0.03299999999999992,
+    "status" : "sent",
+    "whyReportIDInBuffer" : "IOHIDDevice.h on IOHIDDeviceSetReport: if the device supports multiple reports, the id should also be set in the first byte of the report"
+  },
+  "startedAt" : "2026-12-26T06:49:26Z",
+  "wiredDeviceIsPresent" : false
+}

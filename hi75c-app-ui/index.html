@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hi75C Pro</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<!-- media="print" until loaded: a slow or missing network must not hold back the app. -->
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Be+Vietnam+Pro:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <h1>Hi75C Pro</h1>
+    <p class="app-version" id="app-version"></p>
+  </div>
+  <div class="tabs" id="tabs" role="tablist" data-i18n-aria-label="tabs.label">
+    <button type="button" class="tab" role="tab" id="tab-light" aria-controls="panel-light" aria-selected="true" data-i18n="tab.light"></button>
+    <button type="button" class="tab" role="tab" id="tab-keyboard" aria-controls="panel-keyboard" aria-selected="false" tabindex="-1" data-i18n="tab.keyboard"></button>
+    <button type="button" class="tab" role="tab" id="tab-shortcuts" aria-controls="panel-shortcuts" aria-selected="false" tabindex="-1" data-i18n="tab.shortcuts"></button>
+    <button type="button" class="tab" role="tab" id="tab-lab" aria-controls="panel-lab" aria-selected="false" tabindex="-1" data-i18n="tab.lab" hidden></button>
+  </div>
+  <div class="badges">
+    <p class="pill" id="connection" role="status"></p>
+    <p class="pill" id="battery" role="status"></p>
+    <p class="pill" id="os-mode" role="status"></p>
+    <p class="os-mode-hint" id="os-mode-hint" role="status"></p>
+    <div class="languages" id="languages" role="group" data-i18n-aria-label="language.label">
+      <button type="button" class="language" id="lang-vi" lang="vi" data-i18n="language.vi"></button>
+      <button type="button" class="language" id="lang-en" lang="en" data-i18n="language.en"></button>
+    </div>
+  </div>
+</header>
+
+<div class="wireless-bar" id="wireless-bar" hidden>
+  <div class="wireless-text">
+    <p id="wireless-what"></p>
+    <p class="muted" id="wireless-read" role="status" hidden></p>
+    <p class="error" id="wireless-error" role="alert" hidden></p>
+  </div>
+  <button type="button" class="btn" id="wireless-allow" hidden></button>
+  <button type="button" class="btn" id="wireless-backups" data-i18n="backups.open" hidden></button>
+  <button type="button" class="btn" id="wireless-refresh" data-i18n="wireless.readAgain"></button>
+</div>
+
+<main class="setup" id="setup" hidden></main>
+
+<main class="panels" id="panels">
+  <section class="panel" id="panel-light" role="tabpanel" aria-labelledby="tab-light"></section>
+  <section class="panel" id="panel-keyboard" role="tabpanel" aria-labelledby="tab-keyboard" hidden>
+    <div id="keyboard-view"></div>
+    <section class="part" id="wireless-section" aria-labelledby="h-wireless" hidden>
+      <h2 id="h-wireless" data-i18n="section.wireless"></h2>
+      <div id="wireless-view"></div>
+    </section>
+    <section class="part" id="backups-section" aria-labelledby="backups-toggle" hidden>
+      <h2><button type="button" class="part-toggle" id="backups-toggle" aria-expanded="false" aria-controls="backups-view" data-i18n="section.backups"></button></h2>
+      <div id="backups-view" hidden></div>
+    </section>
+    <p class="part-end"><button type="button" class="link-btn" id="lab-toggle" hidden></button></p>
+    <p class="error" id="lab-toggle-error" role="alert" hidden></p>
+  </section>
+  <section class="panel panel-frame" id="panel-shortcuts" role="tabpanel" aria-labelledby="tab-shortcuts" hidden></section>
+  <section class="panel" id="panel-lab" role="tabpanel" aria-labelledby="tab-lab" hidden></section>
+  <p class="busy-note" id="busy-note" role="status" hidden></p>
+</main>
+
+<footer class="mock-bar" id="mock-bar" hidden></footer>
+
+<dialog class="dialog" id="restore-dialog" aria-labelledby="restore-title" aria-describedby="restore-text restore-os-mode restore-own-colours">
+  <h2 id="restore-title" data-i18n="restore.title"></h2>
+  <p id="restore-text"></p>
+  <p id="restore-os-mode"></p>
+  <p id="restore-own-colours" data-i18n="restore.ownColours"></p>
+  <p class="error" id="restore-error" role="alert" hidden></p>
+  <div class="actions">
+    <button type="button" class="btn btn-main" id="restore-confirm"></button>
+    <button type="button" class="btn" id="restore-cancel" data-i18n="cancel"></button>
+  </div>
+</dialog>
+
+<dialog class="dialog" id="colours-dialog" aria-labelledby="colours-title" aria-describedby="colours-text">
+  <h2 id="colours-title" data-i18n="colours.dialog.title"></h2>
+  <p id="colours-text" data-i18n="colours.dialog.text"></p>
+  <p class="error" id="colours-error" role="alert" hidden></p>
+  <div class="actions">
+    <button type="button" class="btn btn-main" id="colours-confirm"></button>
+    <button type="button" class="btn" id="colours-cancel" data-i18n="cancel"></button>
+  </div>
+</dialog>
+
+<dialog class="dialog" id="lab-dialog" aria-labelledby="lab-dialog-title" aria-describedby="lab-dialog-text">
+  <h2 id="lab-dialog-title" data-i18n="lab.dialog.title"></h2>
+  <div class="dialog-text" id="lab-dialog-text">
+    <p data-i18n="lab.dialog.sent"></p>
+    <p data-i18n="lab.dialog.undo"></p>
+    <p data-i18n="lab.risk"></p>
+    <p data-i18n="lab.recover"></p>
+  </div>
+  <p class="error" id="lab-dialog-error" role="alert" hidden></p>
+  <div class="actions">
+    <button type="button" class="btn btn-main" id="lab-confirm" data-i18n="lab.dialog.confirm"></button>
+    <button type="button" class="btn" id="lab-cancel" autofocus data-i18n="cancel"></button>
+  </div>
+</dialog>
+
+<dialog class="dialog is-wide" id="bluetooth-dialog" aria-labelledby="bluetooth-dialog-title" aria-describedby="bluetooth-dialog-text">
+  <h2 id="bluetooth-dialog-title" data-i18n="lab.bt.dialog.title"></h2>
+  <div class="dialog-text" id="bluetooth-dialog-text">
+    <p data-i18n="lab.bt.dialog.sent"></p>
+    <p data-i18n="lab.bt.dialog.carried"></p>
+    <p data-i18n="lab.bt.dialog.keys"></p>
+    <p data-i18n="lab.bt.dialog.check"></p>
+    <p data-i18n="lab.bt.known"></p>
+    <p data-i18n="lab.bt.worst"></p>
+    <p data-i18n="lab.recover"></p>
+  </div>
+  <p class="error" id="bluetooth-dialog-error" role="alert" hidden></p>
+  <div class="actions">
+    <button type="button" class="btn btn-main" id="bluetooth-confirm" data-i18n="lab.bt.dialog.confirm"></button>
+    <button type="button" class="btn" id="bluetooth-cancel" autofocus data-i18n="cancel"></button>
+  </div>
+</dialog>
+
+<dialog class="dialog is-wide" id="air-dialog" aria-labelledby="air-dialog-title" aria-describedby="air-dialog-text">
+  <h2 id="air-dialog-title" data-i18n="air.dialog.title"></h2>
+  <div class="dialog-text" id="air-dialog-text">
+    <p data-i18n="air.dialog.sent"></p>
+    <p data-i18n="air.dialog.measured"></p>
+    <p data-i18n="air.dialog.worst"></p>
+    <p data-i18n="air.dialog.fn"></p>
+    <p data-i18n="air.dialog.recover"></p>
+  </div>
+  <p class="error" id="air-dialog-error" role="alert" hidden></p>
+  <div class="actions">
+    <button type="button" class="btn btn-main" id="air-confirm" data-i18n="air.dialog.confirm"></button>
+    <button type="button" class="btn" id="air-cancel" autofocus data-i18n="cancel"></button>
+  </div>
+</dialog>
+
+<dialog class="dialog is-wide" id="bluetooth-run-dialog" aria-labelledby="bluetooth-run-title" aria-describedby="bluetooth-run-text">
+  <h2 id="bluetooth-run-title"></h2>
+  <p id="bluetooth-run-text"></p>
+  <div id="bluetooth-run-table"></div>
+  <p id="bluetooth-run-carried"></p>
+  <p data-i18n="lab.recover"></p>
+  <div class="actions">
+    <button type="button" class="btn btn-main" id="bluetooth-run-confirm" data-i18n="lab.bt.run.confirm"></button>
+    <button type="button" class="btn" id="bluetooth-run-cancel" autofocus data-i18n="cancel"></button>
+  </div>
+</dialog>
+
+<script src="i18n.js"></script>
+<script src="strings.js"></script>
+<script src="effects.js"></script>
+<script src="setup.js"></script>
+<script src="bridge.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

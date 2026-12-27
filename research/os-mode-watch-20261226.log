@@ -1,0 +1,12 @@
+== watch start 11:18:00
+Đang theo dõi cấu hình. Nhấn Ctrl-C để dừng.
+cfg[27] 0x02 → 0x00
+cfg[27] 0x00 → 0x02
+cfg[27] 0x02 → 0x01
+cfg[27] 0x01 → 0x02
+cfg[27] 0x02 → 0x00
+cfg[27] 0x00 → 0x02
+cfg[27] 0x02 → 0x01
+Đã dừng.
+== watch exit=0 11:19:05
+== after the watch stopped: cfg[27] read 3 at 11:19:07, then 2 at 11:19:25 (three reads). Keys asked for, in order: Fn+W, Fn+E, Fn+Q, Fn+R, Fn+E.

@@ -1,0 +1,65 @@
+Đang theo dõi cấu hình. Nhấn Ctrl-C để dừng.
+cfg[10] 0x08 → 0x12  ← số hiệu ứng
+cfg[10] 0x12 → 0x00  ← số hiệu ứng
+cfg[10] 0x00 → 0x01  ← số hiệu ứng
+cfg[10] 0x01 → 0x02  ← số hiệu ứng
+cfg[10] 0x02 → 0x03  ← số hiệu ứng
+cfg[10] 0x03 → 0x04  ← số hiệu ứng
+cfg[10] 0x04 → 0x05  ← số hiệu ứng
+cfg[10] 0x05 → 0x06  ← số hiệu ứng
+cfg[10] 0x06 → 0x07  ← số hiệu ứng
+cfg[10] 0x07 → 0x08  ← số hiệu ứng
+cfg[10] 0x08 → 0x0A  ← số hiệu ứng
+cfg[10] 0x0A → 0x0B  ← số hiệu ứng
+cfg[10] 0x0B → 0x0C  ← số hiệu ứng
+cfg[10] 0x0C → 0x0D  ← số hiệu ứng
+cfg[1] 0x03 → 0x00
+cfg[2] 0x03 → 0x00
+cfg[3] 0x02 → 0x00
+cfg[6] 0x04 → 0x00
+cfg[7] 0x04 → 0x00
+cfg[8] 0x07 → 0x00
+cfg[10] 0x0D → 0x01  ← số hiệu ứng
+cfg[11] 0x20 → 0x00
+cfg[12] 0x03 → 0x00
+cfg[10] 0x01 → 0x02  ← số hiệu ứng
+cfg[10] 0x02 → 0x03  ← số hiệu ứng
+cfg[10] 0x03 → 0x04  ← số hiệu ứng
+cfg[10] 0x04 → 0x05  ← số hiệu ứng
+cfg[10] 0x05 → 0x06  ← số hiệu ứng
+cfg[10] 0x06 → 0x07  ← số hiệu ứng
+cfg[10] 0x07 → 0x08  ← số hiệu ứng
+cfg[10] 0x08 → 0x0A  ← số hiệu ứng
+cfg[10] 0x0A → 0x0B  ← số hiệu ứng
+cfg[1] 0x00 → 0x03
+cfg[2] 0x00 → 0x03
+cfg[3] 0x00 → 0x02
+cfg[6] 0x00 → 0x04
+cfg[7] 0x00 → 0x04
+cfg[8] 0x00 → 0x07
+cfg[11] 0x00 → 0x20
+cfg[26] 0x00 → 0x01
+cfg[27] 0x03 → 0x00
+cfg[56] 0x82 → 0xFF
+cfg[73] 0x47 → 0x37  ← giả thuyết A (58): tốc độ/màu của hiệu ứng 8; giả thuyết B (64): tốc độ/màu của hiệu ứng 5
+cfg[81] 0x27 → 0x37  ← giả thuyết A (58): tốc độ/màu của hiệu ứng 12; giả thuyết B (64): tốc độ/màu của hiệu ứng 9
+cfg[83] 0x17 → 0x37  ← giả thuyết A (58): tốc độ/màu của hiệu ứng 13; giả thuyết B (64): tốc độ/màu của hiệu ứng 10
+cfg[89] 0x27 → 0x37  ← giả thuyết A (58): tốc độ/màu của hiệu ứng 16; giả thuyết B (64): tốc độ/màu của hiệu ứng 13
+cfg[117] 0x00 → 0x04  ← giả thuyết A (58): tốc độ/màu của hiệu ứng 30; giả thuyết B (64): tốc độ/màu của hiệu ứng 27
+cfg[10] 0x0B → 0x0C  ← số hiệu ứng
+cfg[10] 0x0C → 0x0D  ← số hiệu ứng
+cfg[10] 0x0D → 0x0F  ← số hiệu ứng
+cfg[10] 0x0F → 0x10  ← số hiệu ứng
+cfg[10] 0x10 → 0x11  ← số hiệu ứng
+cfg[9] 0x00 → 0x01  ← có thể là cờ chế độ tùy chỉnh
+cfg[10] 0x11 → 0x12  ← số hiệu ứng
+cfg[9] 0x01 → 0x00  ← có thể là cờ chế độ tùy chỉnh
+cfg[10] 0x12 → 0x00  ← số hiệu ứng
+cfg[10] 0x00 → 0x01  ← số hiệu ứng
+cfg[10] 0x01 → 0x02  ← số hiệu ứng
+cfg[10] 0x02 → 0x03  ← số hiệu ứng
+cfg[10] 0x03 → 0x04  ← số hiệu ứng
+cfg[10] 0x04 → 0x05  ← số hiệu ứng
+cfg[10] 0x05 → 0x06  ← số hiệu ứng
+cfg[10] 0x06 → 0x07  ← số hiệu ứng
+Khối cấu hình không kết thúc bằng 5A A5 (nhận được 00 00), nên không dùng dữ liệu này.

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title data-i18n="page.title"></title>
+<meta name="claude:search" content="Interactive shortcut map for the LEOBOG Hi75C Pro mechanical keyboard. Choose a task, such as pairing Bluetooth, changing the lighting or returning to Mac mode, and the page lights up the keys to press on the picture of the keyboard; press a key to look up its Fn function. A picture of 81 keys and a knob, with the Fn functions in color on the front of the keys. Also known as a cheat sheet or a table of Fn shortcuts.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Be+Vietnam+Pro:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#viec-can-lam" data-i18n="page.skip"></a>
+
+<header class="masthead">
+  <h1 data-i18n="page.title"></h1>
+  <p><span data-i18n="page.intro"></span> <b>Fn</b>.</p>
+</header>
+
+<main class="page">
+  <div class="top-area">
+    <section class="stage" id="ban-phim" data-i18n-aria-label="board.label">
+      <div class="board-wrap">
+        <div class="board" id="board"></div>
+        <ul class="legend-key" id="legend-key" data-i18n-aria-label="board.legend"></ul>
+        <p class="narrow-hint" data-i18n="board.narrow"></p>
+      </div>
+      <p class="fn-note" id="fn-note"></p>
+    </section>
+
+    <section class="panel" id="huong-dan" tabindex="-1" data-i18n-aria-label="panel.label" aria-live="polite" aria-atomic="true"></section>
+  </div>
+
+  <aside class="tasks" id="viec-can-lam" aria-labelledby="h-tasks" tabindex="-1">
+    <h2 id="h-tasks" data-i18n="tasks.title"></h2>
+    <label class="search">
+      <span class="search-label" data-i18n="tasks.search"></span>
+      <input type="search" id="search" data-i18n-placeholder="tasks.example" autocomplete="off" spellcheck="false">
+    </label>
+    <div class="chips" id="chips" role="group" data-i18n-aria-label="tasks.filter"></div>
+    <div class="task-list" id="task-list"></div>
+  </aside>
+
+  <div class="reference">
+    <section class="block block-wide" aria-labelledby="h-troubles">
+      <h2 id="h-troubles" data-i18n="troubles.title"></h2>
+      <ul class="troubles" id="troubles"></ul>
+    </section>
+
+    <section class="block" aria-labelledby="h-knob">
+      <h2 id="h-knob" data-i18n="knob.title"></h2>
+      <div id="knob-table"></div>
+      <button type="button" class="link-btn" id="knob-open" data-i18n="knob.how"></button>
+    </section>
+
+    <section class="block" aria-labelledby="h-facts">
+      <h2 id="h-facts" data-i18n="facts.title"></h2>
+      <ul class="facts" id="facts"></ul>
+    </section>
+
+    <section class="block block-wide" aria-labelledby="h-frow">
+      <h2 id="h-frow" data-i18n="fRow.titleMac"></h2>
+      <p class="block-intro" id="frow-intro"></p>
+      <ul class="frow" id="frow-mac"></ul>
+      <p class="caveat" id="frow-caveat"></p>
+      <details class="more">
+        <summary data-i18n="fRow.titleWindows"></summary>
+        <div id="frow-win"></div>
+      </details>
+    </section>
+  </div>
+</main>
+
+<footer class="sources">
+  <p data-i18n="sources.note"></p>
+  <ul id="sources"></ul>
+</footer>
+
+<script src="i18n.js"></script>
+<script src="strings.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+Hi75C Pro {version} — an app for the LEOBOG Hi75C Pro keyboard
+============================================================
+
+This is an independent project, not LEOBOG’s software. It has been tested
+on one keyboard only. Use it at your own risk.
+
+
+WHAT YOU NEED
+- A Mac with Apple silicon (M1 or later). It does not run on Intel Macs.
+- macOS 26 or later.
+- A LEOBOG Hi75C Pro. The app does not work with any other keyboard.
+
+
+INSTALL
+1. Drag “Hi75C Pro” onto the Applications folder next to it.
+2. Open the Applications folder and double-click “Hi75C Pro”.
+3. macOS says that it could not verify the app. Click “Done”.
+4. Open System Settings > Privacy & Security, scroll to the bottom, click
+   “Open Anyway” next to the line about Hi75C Pro, and enter your Mac’s
+   password. You do this once for each release. This step belongs to
+   macOS; the app can’t do it for you.
+
+
+FIRST USE
+The app opens its “Setup guide” and takes you through each step:
+1. Connect: plug in the USB-C cable and set the keyboard’s switch to
+   wired mode.
+2. Calibrate: press a few Fn keys when asked, about two minutes. Each
+   keyboard needs this only once.
+3. Back up: save the current settings before you change anything. This
+   backup is always kept.
+4. Bluetooth: optional, only for seeing the battery when the keyboard is
+   wireless.
+
+You can click “Set up later” at any time. The next time you open the app,
+it returns to that step. To see the guide again, choose “Setup Guide…” in
+the Hi75C Pro menu.
+
+With the cable, the app needs no permission at all.
+
+
+BLUETOOTH
+Over Bluetooth, the app can only SHOW the battery and settings. To change
+anything, connect the cable.
+
+To show the battery, macOS requires the “Input Monitoring” permission. The
+app asks for it only when you click “Request permission”. If the app does
+not notice the permission, quit it and open it again.
+
+After installing a new release over an old one, give the permission again:
+in the Input Monitoring list, select Hi75C Pro, click − to remove it, then
+click + to add it again.
+
+The app does not record what you type and does not send it anywhere. It
+reads only the keyboard’s own status channel.
+
+
+BACKUPS
+Before each change, the app saves the old settings. See and restore them
+in the “Backups and restore” section, at the end of the “Keyboard” tab. To
+make a backup yourself, click “Back up now” there.
+
+The app always keeps the original, which holds the settings from before it
+first wrote to the keyboard, and the backups you make yourself. Of the
+automatic ones it keeps the newest 100 and deletes older ones after a
+change. The data is in:
+  ~/Library/Application Support/Hi75C/
+
+
+UNINSTALL
+Drag “Hi75C Pro” from Applications to the Trash. To delete the data too,
+delete the folder named under Backups above.
