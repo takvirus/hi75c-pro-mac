@@ -3,7 +3,7 @@
 **Ứng dụng macOS cho bàn phím cơ LEOBOG Hi75C Pro.** Đổi đèn, xem pin, xem bàn phím đang ở chế độ
 hệ điều hành nào và chỉnh cài đặt của bàn phím ngay trong một cửa sổ, không cần nhớ phím tắt Fn nào.
 
-![macOS 26](https://img.shields.io/badge/macOS-26-black) ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange) ![Phiên bản 0.15.0](https://img.shields.io/badge/phi%C3%AAn%20b%E1%BA%A3n-0.15.0-blue) ![Không chính thức](https://img.shields.io/badge/LEOBOG-kh%C3%B4ng%20ch%C3%ADnh%20th%E1%BB%A9c-lightgrey)
+![macOS 26](https://img.shields.io/badge/macOS-26-black) ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange) ![Phiên bản 0.15.0](https://img.shields.io/badge/phi%C3%AAn%20b%E1%BA%A3n-0.15.0-blue) ![Giấy phép MIT](https://img.shields.io/badge/gi%E1%BA%A5y%20ph%C3%A9p-MIT-green) ![Không chính thức](https://img.shields.io/badge/LEOBOG-kh%C3%B4ng%20ch%C3%ADnh%20th%E1%BB%A9c-lightgrey)
 
 [English](README.md) · **Tiếng Việt**
 
@@ -181,4 +181,7 @@ này, trong đó có [ddolls/OpenLeobog](https://github.com/ddolls/OpenLeobog),
 LEOBOG và Hi75C Pro là tên thuộc về chủ sở hữu của chúng; dự án này không liên kết với LEOBOG và
 không được LEOBOG bảo trợ. Bạn tự chịu rủi ro khi dùng ứng dụng.
 
-Dự án chưa chọn giấy phép. Cho tới khi có, mã nguồn được công bố để đọc và mọi quyền được bảo lưu.
+Phát hành theo [giấy phép MIT](LICENSE).
+
+Bản app do `make-app.sh` dựng ra có kèm một bản [libusb](https://libusb.info), thư viện theo giấy phép
+LGPL 2.1. Nếu bạn chuyển bản app đã dựng cho người khác, hãy kèm giấy phép của libusb.
