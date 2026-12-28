@@ -14,6 +14,8 @@ libusb_licence="/opt/homebrew/opt/libusb/COPYING"
 notices="$(cd "$package/.." && pwd)/THIRD-PARTY-NOTICES.md"
 
 fail() { echo "error: $*" >&2; exit 1; }
+source "$package/Scripts/scan-paths.sh"
+checkout="$(cd "$package/.." && pwd)"
 
 version="$(sed -n 's/^ *static let version = "\([0-9][0-9.]*\)"$/\1/p' "$package/Sources/Hi75Core/Storage.swift")"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "no version found in Storage.swift (got '$version')"
@@ -83,6 +85,13 @@ for binary in "$contents/MacOS/$name" "$contents/MacOS/hi75ctl"; do
     install_name_tool -change "$old" "@rpath/$libusb" -add_rpath "@executable_path/../Frameworks" "$binary"
 done
 
+# The debug entries of the symbol table name every source and object file by its full path, and so
+# the owner of this Mac. The bundled libusb has none. Before signing: it changes the files.
+echo "== Removing the paths of this machine"
+for binary in "$contents/MacOS/$name" "$contents/MacOS/hi75ctl"; do
+    strip -S "$binary"
+done
+
 echo "== Signing, inside out"
 codesign --force --sign - "$contents/Frameworks/$libusb"
 codesign --force --sign - --identifier "$bundle_id.hi75ctl" "$contents/MacOS/hi75ctl"
@@ -101,6 +110,11 @@ done
 [ -z "$(find "$contents/Resources" -name '.*' -o -name '*.mjs')" ] || fail "development files in the bundle"
 cmp "$libusb_licence" "$contents/Resources/licenses/libusb-COPYING.txt" || fail "libusb's licence is not in the bundle"
 cmp "$notices" "$contents/Resources/licenses/THIRD-PARTY-NOTICES.md" || fail "the notices are not in the bundle"
+
+# As it will be given away, signatures included. First the control: what was built still has them.
+require_scan_sees "$bin/Hi75App" "$checkout"
+require_no_paths "$app" "$checkout"
+echo "Paths of this machine: none in $scan_files files; the scan does find them in the executable before strip"
 
 mkdir -p "$dist"
 rm -rf "$dist/$name.app"

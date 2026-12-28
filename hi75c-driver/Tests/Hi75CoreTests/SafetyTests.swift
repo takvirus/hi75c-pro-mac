@@ -1424,6 +1424,51 @@ final class SafetyTests: XCTestCase {
         }
     }
 
+    /// PRIVACY: an executable names the folder it was built in, and so its owner. It is taken out, and
+    /// neither script makes anything to give away without reading every file for it.
+    func testNothingGivenAwayNamesTheMachineItWasBuiltOn() throws {
+        let scripts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Scripts")
+        func script(_ name: String) throws -> String { try String(contentsOf: scripts.appendingPathComponent(name), encoding: .utf8) }
+        // Where a line starts with this command. Exactly once, unless the first of several is asked for.
+        func place(_ command: String, in text: String, isFirst: Bool = false) throws -> Int {
+            let found = text.components(separatedBy: "\n").enumerated().filter { $1.trimmingCharacters(in: .whitespaces).hasPrefix(command) }.map(\.offset)
+            if !isFirst { XCTAssertEqual(found.count, 1, command) }
+            return try XCTUnwrap(found.first, command)
+        }
+
+        let app = try script("make-app.sh"), image = try script("make-dmg.sh")
+        for text in [app, image] {
+            let sourced = try place(#"source "$package/Scripts/scan-paths.sh""#, in: text)
+            XCTAssertLessThan(sourced, try place("require_no_paths", in: text, isFirst: true))
+            XCTAssertLessThan(try place(#"checkout="$(cd "$package/.." && pwd)""#, in: text), try place("require_no_paths", in: text, isFirst: true))
+        }
+        let strip = try place(#"strip -S "$binary""#, in: app)
+        XCTAssertGreaterThan(strip, try place(#"cp "$bin/hi75ctl""#, in: app))
+        XCTAssertLessThan(strip, try place("codesign", in: app, isFirst: true))
+        let control = try place(#"require_scan_sees "$bin/Hi75App" "$checkout""#, in: app)
+        let gate = try place(#"require_no_paths "$app" "$checkout""#, in: app)
+        XCTAssertLessThan(strip, control)
+        XCTAssertLessThan(control, gate)
+        for command in [#"rm -rf "$dist"#, #"mv "$app""#] { XCTAssertLessThan(gate, try place(command, in: app), command) }
+
+        let first = try place(#"require_no_paths "$app" "$checkout""#, in: image)
+        for command in ["rm -rf", "mkdir", "ditto", "hdiutil"] { XCTAssertLessThan(first, try place(command, in: image, isFirst: true), command) }
+        let staged = try place(#"require_no_paths "$stage" "$checkout""#, in: image)
+        XCTAssertGreaterThan(staged, try place(#"cp "$package/../$notices" "$stage/"#, in: image))
+        XCTAssertLessThan(staged, try place("hdiutil create", in: image))
+
+        // Raw, every file, and for all four; the login name is asked for and not written down.
+        let scan = try script("scan-paths.sh")
+        let code = scan.components(separatedBy: "\n").filter { !$0.hasPrefix("#") }.joined(separator: "\n")
+        XCTAssertTrue(code.contains(#"LC_ALL=C /usr/bin/grep -a -q -F -e "${needles[$i]}" -- "$file" || status=$?"#))
+        XCTAssertEqual(code.components(separatedBy: "grep").count, 2, "one way of looking")
+        XCTAssertTrue(code.contains(#"local needles=("$2" "/Users/" "$HOME" "$(id -un)")"#))
+        XCTAssertTrue(code.contains(#"done < <(find "$root" -type f -print0)"#))
+        XCTAssertFalse(code.contains("strings"))
+        for text in [app, image, scan] { XCTAssertEqual(try matches(#"/Users/(\w+)"#, in: text), [], "somebody's home folder") }
+    }
+
     /// PRIVACY: what can be written to `wireless.log`, case by case. Text or raw bytes would go red here.
     func testTheLogTakesOnlyTypedFacts() throws {
         let text = code(try XCTUnwrap(sources()["Hi75AppSupport/WirelessLog.swift"]))

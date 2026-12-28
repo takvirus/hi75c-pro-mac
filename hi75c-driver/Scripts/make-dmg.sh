@@ -12,6 +12,8 @@ app="$dist/$name.app"
 notices="THIRD-PARTY-NOTICES.md"
 
 fail() { echo "error: $*" >&2; exit 1; }
+source "$package/Scripts/scan-paths.sh"
+checkout="$(cd "$package/.." && pwd)"
 
 # An image with wireless writing is given away only with guides that tell the reader about it: over
 # Bluetooth and over 2.4G, nothing is written until the reader turns a switch on.
@@ -30,6 +32,8 @@ version="$(sed -n 's/^ *static let version = "\([0-9][0-9.]*\)"$/\1/p' "$package
 built="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
 [[ -n "$version" && "$built" == "$version" ]] || fail "the app in dist is $built, the sources are $version; run make-app.sh first"
 codesign --verify --deep --strict "$app" || fail "the signature of the app does not hold"
+require_no_paths "$app" "$checkout"
+app_files=$scan_files
 image="$dist/Hi75C-Pro-$version.dmg"
 
 work="$package/.build/make-dmg"
@@ -51,6 +55,9 @@ for guide in "$package"/Guides/*.txt; do
 done
 [[ $guides -eq 2 ]] || fail "expected two guides, found $guides"
 cp "$package/../$notices" "$stage/$notices"
+# All of it again as it goes into the image: the app, the guides and the notices.
+require_no_paths "$stage" "$checkout"
+[[ $scan_files -eq $((app_files + guides + 1)) ]] || fail "expected $((app_files + guides + 1)) files to go into the image, found $scan_files"
 
 echo "== Making the image"
 hdiutil create -quiet -volname "$name $version" -srcfolder "$stage" -fs APFS -format UDZO "$work/image.dmg"
@@ -73,4 +80,4 @@ hdiutil detach "$mount" -quiet
 
 mv -f "$work/image.dmg" "$image"
 echo "== Done: $image"
-echo "   $(find "$app" -type f | wc -l | tr -d ' ') files of the app, $guides guides, $(du -h "$image" | cut -f1 | tr -d ' ')"
+echo "   $app_files files of the app, no paths of this machine, $guides guides, $(du -h "$image" | cut -f1 | tr -d ' ')"
