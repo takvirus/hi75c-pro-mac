@@ -1365,18 +1365,62 @@ final class SafetyTests: XCTestCase {
         ])
     }
 
-    /// While this build can write over the air, no image is made of it to give away.
-    func testABuildForThisMacOnlyIsNotPacked() throws {
-        let script = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Scripts/make-dmg.sh"), encoding: .utf8)
-        let flag = try lines(containing: "hasExperimentalWirelessWriting")
-        XCTAssertEqual(flag, ["Hi75Core/Storage.swift: static let hasExperimentalWirelessWriting = true"])
+    /// The image that is given away can write over the air. What makes that acceptable: every switch is
+    /// off until the user turns it on, and the guides in the image tell the reader about it.
+    func testAnImageWithWirelessWritingStartsWithEverySwitchOff() throws {
+        let package = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let script = try String(contentsOf: package.appendingPathComponent("Scripts/make-dmg.sh"), encoding: .utf8)
+        XCTAssertEqual(try lines(containing: "hasExperimentalWirelessWriting"), ["Hi75Core/Storage.swift: static let hasExperimentalWirelessWriting = true"])
         XCTAssertTrue(ToolInfo.hasExperimentalWirelessWriting, "with `receiverLighting` and `labRun` in the app")
-        let check = try XCTUnwrap(script.range(of: #"[[ "$experimental" == "false" ]] || fail "#))
-        XCTAssertTrue(script.contains(#"experimental="$(sed -n 's/^ *static let hasExperimentalWirelessWriting = \(.*\)$/\1/p' "$package/Sources/Hi75Core/Storage.swift")""#))
+
+        let check = try XCTUnwrap(script.range(of: #"""
+        experimental="$(sed -n 's/^ *static let hasExperimentalWirelessWriting = \(.*\)$/\1/p' "$package/Sources/Hi75Core/Storage.swift")"
+        [[ "$experimental" == "true" || "$experimental" == "false" ]] || fail "hasExperimentalWirelessWriting in Storage.swift is neither a plain true nor a plain false (got '$experimental')"
+        if [[ "$experimental" == "true" ]]; then
+            for guide in "$package"/Guides/*.txt; do
+                for word in Bluetooth 2.4G; do
+                    grep -qF "$word" "$guide" || fail "this build can write without the cable, and $guide does not mention $word"
+                done
+            done
+        fi
+
+        """#))
         // Before anything is made, copied or removed.
         for command in ["rm -rf", "mkdir", "ditto", "hdiutil", "codesign"] {
-            XCTAssertGreaterThan(try XCTUnwrap(script.range(of: "\n" + command) ?? script.range(of: command)).lowerBound, check.upperBound, command)
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(script.range(of: command)).lowerBound, check.upperBound, command)
+        }
+        for old in ["no image is made", "0.10.0"] { XCTAssertFalse(script.contains(old), old) }
+
+        // Every switch there is, found by looking and not by name, so that a new one is held to the same.
+        func switches(_ experiments: Experiments) throws -> [String: Bool] {
+            let found = try Mirror(reflecting: experiments).children.map { (try XCTUnwrap($0.label), try XCTUnwrap($0.value as? Bool, "a switch that is no Bool")) }
+            return Dictionary(uniqueKeysWithValues: found)
+        }
+        func decoded(_ object: [String: Any]) throws -> [String: Bool] {
+            try switches(JSONDecoder().decode(Experiments.self, from: JSONSerialization.data(withJSONObject: object)))
+        }
+        XCTAssertEqual(try switches(Experiments(receiverWrites: true)).filter(\.value).map(\.key), ["receiverWrites"], "control: one that is on is seen")
+
+        let fresh = try switches(Experiments())
+        let off = fresh.mapValues { _ in false }
+        XCTAssertEqual(fresh, off)
+        XCTAssertEqual(try decoded([:]), off)
+
+        // The keys as they are in the file. Each is really read: with a plain true all are on.
+        let keys = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(Experiments())) as? [String: Any]).keys.sorted()
+        XCTAssertEqual(keys, fresh.keys.sorted())
+        XCTAssertEqual(try decoded(Dictionary(uniqueKeysWithValues: keys.map { ($0, true) })), fresh.mapValues { _ in true })
+        let garbage: [Any] = ["true", "yes", 1, NSNull(), [true], ["on": true]]
+        for value in garbage {
+            XCTAssertEqual(try decoded(Dictionary(uniqueKeysWithValues: keys.map { ($0, value) })), off, "\(value)")
+        }
+
+        let folder = package.appendingPathComponent("Guides")
+        let guides = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter { $0.pathExtension == "txt" }
+        XCTAssertEqual(guides.count, 2)
+        for guide in guides {
+            let text = try String(contentsOf: guide, encoding: .utf8)
+            for word in ["Bluetooth", "2.4G"] { XCTAssertTrue(text.contains(word), "\(guide.lastPathComponent): \(word)") }
         }
     }
 

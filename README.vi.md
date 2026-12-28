@@ -90,7 +90,17 @@ phím với một bản firmware. Chiếc của bạn có thể khác.
 
 ## Cài đặt
 
-Hiện chưa có bản tải sẵn; ứng dụng được dựng từ mã nguồn.
+### Tải về
+
+Tải file `.dmg` ở [bản phát hành mới nhất](https://github.com/takvirus/hi75c-pro-mac/releases/latest),
+mở ra rồi kéo **Hi75C Pro** vào Applications. Cần máy Mac chip Apple Silicon chạy macOS 26; không
+phải cài thêm gì khác.
+
+Ứng dụng được ký tạm (ad hoc), chưa qua kiểm duyệt của Apple, nên lần đầu macOS sẽ không cho mở.
+Bấm **Xong**, rồi vào Cài đặt hệ thống → Quyền riêng tư & Bảo mật và bấm **Vẫn mở**. Trong file
+`.dmg` có sẵn bản hướng dẫn nêu ở cuối mục này; hãy đọc nó trước.
+
+### Dựng từ mã nguồn
 
 Cần có: máy Mac chip Apple Silicon chạy macOS 26, bộ công cụ dòng lệnh của Xcode (Swift 6.2) và
 `libusb` cài bằng [Homebrew](https://brew.sh).
@@ -111,8 +121,8 @@ Lệnh cuối tạo ra `dist/Hi75C Pro.app`. Kéo vào Applications rồi mở; 
 tiếp.
 
 Để dùng đầu thu 2.4G và Bluetooth, ứng dụng cần quyền **Input Monitoring** (Cài đặt hệ thống →
-Quyền riêng tư & Bảo mật). macOS gắn quyền này với đúng bản đã dựng, nên sau mỗi lần dựng bản mới
-phải xoá ứng dụng khỏi danh sách rồi thêm lại. Ứng dụng chỉ đọc báo cáo riêng của bàn phím; nó
+Quyền riêng tư & Bảo mật). macOS gắn quyền này với đúng bản đã dựng, nên sau mỗi lần cài hoặc dựng
+bản mới phải xoá ứng dụng khỏi danh sách rồi thêm lại. Ứng dụng chỉ đọc báo cáo riêng của bàn phím; nó
 không đọc và không lưu những gì bạn gõ.
 
 Trước khi dùng lần đầu, hãy đọc [`Đọc trước khi cài.txt`](hi75c-driver/Guides/%C4%90%E1%BB%8Dc%20tr%C6%B0%E1%BB%9Bc%20khi%20c%C3%A0i.txt).

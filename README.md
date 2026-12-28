@@ -90,7 +90,17 @@ keyboard and one firmware. Yours may differ.
 
 ## Install
 
-There is no ready-made download yet; the app is built from source.
+### Download
+
+Get the `.dmg` from the [latest release](https://github.com/takvirus/hi75c-pro-mac/releases/latest),
+open it and drag **Hi75C Pro** onto Applications. It needs an Apple Silicon Mac with macOS 26;
+nothing else has to be installed.
+
+The app is signed ad hoc, not notarised, so macOS will not open it the first time. Click **Done**,
+then open System Settings → Privacy & Security and click **Open Anyway**. The image also holds the
+guide named at the end of this section; read it first.
+
+### Build from source
 
 Requirements: an Apple Silicon Mac with macOS 26, Xcode's command-line tools (Swift 6.2), and
 `libusb` from [Homebrew](https://brew.sh).
@@ -111,8 +121,8 @@ The script writes `dist/Hi75C Pro.app`. Move it to Applications and open it; the
 it from there.
 
 For the 2.4G receiver and Bluetooth the app needs **Input Monitoring** (System Settings → Privacy &
-Security). macOS ties that permission to the exact build, so after building a new version remove
-the app from the list and add it again. The app reads only the keyboard's own vendor report; it
+Security). macOS ties that permission to the exact build, so after installing or building a new
+version remove the app from the list and add it again. The app reads only the keyboard's own vendor report; it
 does not read or store what you type.
 
 Before the first use, read [`Read before installing.txt`](hi75c-driver/Guides/Read%20before%20installing.txt).

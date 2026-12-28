@@ -13,10 +13,17 @@ notices="THIRD-PARTY-NOTICES.md"
 
 fail() { echo "error: $*" >&2; exit 1; }
 
-# An image is for giving away. A build that can write over the 2.4G receiver is not: it is for the
-# machine it was made on, until that has been tried out. Anything but a plain "false" stops here.
+# An image with wireless writing is given away only with guides that tell the reader about it: over
+# Bluetooth and over 2.4G, nothing is written until the reader turns a switch on.
 experimental="$(sed -n 's/^ *static let hasExperimentalWirelessWriting = \(.*\)$/\1/p' "$package/Sources/Hi75Core/Storage.swift")"
-[[ "$experimental" == "false" ]] || fail "this build contains experimental wireless writing and is for this Mac only; no image is made. The version to share is still 0.10.0."
+[[ "$experimental" == "true" || "$experimental" == "false" ]] || fail "hasExperimentalWirelessWriting in Storage.swift is neither a plain true nor a plain false (got '$experimental')"
+if [[ "$experimental" == "true" ]]; then
+    for guide in "$package"/Guides/*.txt; do
+        for word in Bluetooth 2.4G; do
+            grep -qF "$word" "$guide" || fail "this build can write without the cable, and $guide does not mention $word"
+        done
+    done
+fi
 
 version="$(sed -n 's/^ *static let version = "\([0-9][0-9.]*\)"$/\1/p' "$package/Sources/Hi75Core/Storage.swift")"
 [[ -d "$app" ]] || fail "there is no $app; run make-app.sh first"
