@@ -6,6 +6,7 @@
   // Texts are { vi, en } until they are put on the page; see i18n.js.
   const T = window.HI75TEXT;
   const { t, say, map, join, isText } = T;
+  const { icon, fillIcons } = window.HI75Icon;
   const STORAGE_KEY = 'hi75c.filter';
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const PRESS_MS = 160;
@@ -79,7 +80,9 @@
   const change = (text, make) => (isText(text) ? map(text, make) : make(text));
   const capitalize = (text) => change(text, (s) => s.charAt(0).toUpperCase() + s.slice(1));
   const lowerCase = (text) => change(text, (s) => s.toLowerCase());
+  // The shape of a group, small enough for the front of a cap, and its icon, for wherever there is room.
   const mark = (cat) => h('span', { class: 'mark', 'data-cat': cat, 'aria-hidden': 'true' });
+  const catIcon = (cat) => h('span', { class: 'cat-icon', 'data-cat': cat }, icon(catById.get(cat).icon));
 
   function pressText(action) {
     if (action.press === 'tap') return t('press.tap');
@@ -209,7 +212,7 @@
       if (id === 'f12') board.append(boardParts.get(KNOB.id));
     }
 
-    $('legend-key').replaceChildren(...DATA.categories.map((c) => h('li', {}, mark(c.id), c.name)));
+    $('legend-key').replaceChildren(...DATA.categories.map((c) => h('li', {}, mark(c.id), catIcon(c.id), c.name)));
     $('fn-note').textContent = say(DATA.fnNote);
   }
 
@@ -314,14 +317,14 @@
   }
 
   function clearButton() {
-    return h('button', { type: 'button', class: 'link-btn clear', onclick: clearSelection }, t('panel.clear'));
+    return h('button', { type: 'button', class: 'link-btn clear', onclick: clearSelection }, icon('x'), t('panel.clear'));
   }
 
   function panelHead(cat, eyebrow, title) {
     return h(
       'div',
       { class: 'panel-head' },
-      h('div', {}, h('p', { class: 'eyebrow' }, cat && mark(cat), eyebrow), h('h2', {}, title)),
+      h('div', {}, h('p', { class: 'eyebrow' }, cat && catIcon(cat), eyebrow), h('h2', {}, title)),
       clearButton(),
     );
   }
@@ -460,7 +463,7 @@
         h(
           'button',
           { type: 'button', class: 'chip', 'data-filter': c.id, onclick: () => setFilter(c.id) },
-          c.id !== 'all' && mark(c.id),
+          c.id !== 'all' && catIcon(c.id),
           c.name,
         ),
       ),
@@ -512,7 +515,7 @@
         h(
           'section',
           { class: 'task-group', 'data-cat': g.cat.id },
-          h('h3', {}, mark(g.cat.id), g.cat.name),
+          h('h3', {}, icon(g.cat.icon, { size: 18 }), g.cat.name),
           h('ul', {}, g.items.map((a) => h('li', {}, taskButton(a)))),
         ),
       );
@@ -714,6 +717,7 @@
     },
   };
 
+  fillIcons(document);
   build(T.languageOf(window.location, window.navigator.language));
   $('knob-open').addEventListener('click', () => selectKey(KNOB.id));
   bindSearch();

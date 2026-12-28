@@ -24,24 +24,25 @@
   // takesColor, takesSpeed: from the vendor's table (research/leobog-one-study.md, section 3); the
   // page hides a control that does nothing. The table has no word on 18, so nothing is hidden there.
   const OFF_EFFECT = 0;
+  // The icon is what the page draws in front of the name, a different one for each.
   const EFFECTS = [
-    { id: OFF_EFFECT, name: t('effect.off'), vendor: 'off', takesColor: false, takesSpeed: false },
-    { id: 1, name: t('effect.fixedOn'), vendor: 'fixed_on', takesColor: true, takesSpeed: false },
-    { id: 2, name: t('effect.breathe'), vendor: 'breathe', takesColor: true, takesSpeed: true },
-    { id: 3, name: t('effect.rainbow'), vendor: 'rainbow', takesColor: false, takesSpeed: true },
-    { id: 4, name: t('effect.flashAway'), vendor: 'flash_away', takesColor: true, takesSpeed: true },
-    { id: 5, name: t('effect.raindrops'), vendor: 'raindrops', takesColor: true, takesSpeed: true },
-    { id: 6, name: t('effect.rainbowWheel'), vendor: 'rainbow_wheel', takesColor: true, takesSpeed: true },
-    { id: 7, name: t('effect.ripples'), vendor: 'ripples_shining', takesColor: true, takesSpeed: true },
-    { id: 8, name: t('effect.stars'), vendor: 'stars_twinkle', takesColor: true, takesSpeed: true },
-    { id: 10, name: t('effect.snake'), vendor: 'retro_snake', takesColor: true, takesSpeed: true },
-    { id: 11, name: t('effect.neon'), vendor: 'neon_stream', takesColor: true, takesSpeed: true },
-    { id: 12, name: t('effect.reaction'), vendor: 'reaction', takesColor: true, takesSpeed: true },
-    { id: 13, name: t('effect.sineWave'), vendor: 'sine_wave', takesColor: true, takesSpeed: true },
-    { id: 15, name: t('effect.windmill'), vendor: 'rotating_windmill', takesColor: false, takesSpeed: true },
-    { id: 16, name: t('effect.waterfall'), vendor: 'colorful_waterfall', takesColor: false, takesSpeed: true },
-    { id: 17, name: t('effect.blossoming'), vendor: 'blossoming', takesColor: false, takesSpeed: true },
-    { id: CUSTOM_FLAG_EFFECT, name: t('effect.game'), vendor: 'game_mode', takesColor: true, takesSpeed: true },
+    { id: OFF_EFFECT, icon: 'power-off', name: t('effect.off'), vendor: 'off', takesColor: false, takesSpeed: false },
+    { id: 1, icon: 'sun', name: t('effect.fixedOn'), vendor: 'fixed_on', takesColor: true, takesSpeed: false },
+    { id: 2, icon: 'wind', name: t('effect.breathe'), vendor: 'breathe', takesColor: true, takesSpeed: true },
+    { id: 3, icon: 'rainbow', name: t('effect.rainbow'), vendor: 'rainbow', takesColor: false, takesSpeed: true },
+    { id: 4, icon: 'zap', name: t('effect.flashAway'), vendor: 'flash_away', takesColor: true, takesSpeed: true },
+    { id: 5, icon: 'cloud-rain', name: t('effect.raindrops'), vendor: 'raindrops', takesColor: true, takesSpeed: true },
+    { id: 6, icon: 'loader-pinwheel', name: t('effect.rainbowWheel'), vendor: 'rainbow_wheel', takesColor: true, takesSpeed: true },
+    { id: 7, icon: 'waves', name: t('effect.ripples'), vendor: 'ripples_shining', takesColor: true, takesSpeed: true },
+    { id: 8, icon: 'sparkles', name: t('effect.stars'), vendor: 'stars_twinkle', takesColor: true, takesSpeed: true },
+    { id: 10, icon: 'worm', name: t('effect.snake'), vendor: 'retro_snake', takesColor: true, takesSpeed: true },
+    { id: 11, icon: 'audio-lines', name: t('effect.neon'), vendor: 'neon_stream', takesColor: true, takesSpeed: true },
+    { id: 12, icon: 'mouse-pointer-click', name: t('effect.reaction'), vendor: 'reaction', takesColor: true, takesSpeed: true },
+    { id: 13, icon: 'audio-waveform', name: t('effect.sineWave'), vendor: 'sine_wave', takesColor: true, takesSpeed: true },
+    { id: 15, icon: 'fan', name: t('effect.windmill'), vendor: 'rotating_windmill', takesColor: false, takesSpeed: true },
+    { id: 16, icon: 'droplets', name: t('effect.waterfall'), vendor: 'colorful_waterfall', takesColor: false, takesSpeed: true },
+    { id: 17, icon: 'flower-2', name: t('effect.blossoming'), vendor: 'blossoming', takesColor: false, takesSpeed: true },
+    { id: CUSTOM_FLAG_EFFECT, icon: 'gamepad-2', name: t('effect.game'), vendor: 'game_mode', takesColor: true, takesSpeed: true },
   ];
 
   // A colour number picks one of an effect's seven slots; 7 is a hue sweep across the board. rgb is
@@ -63,10 +64,10 @@
   const OS_MODE_OFFSET = 27;
   const MAC_MODE = 2; // the one to be in: this app runs on a Mac
   const OS_MODES = [
-    { id: 0, name: 'Windows' },
-    { id: 1, name: 'Android' },
-    { id: MAC_MODE, name: 'Mac' },
-    { id: 3, name: 'iOS' },
+    { id: 0, icon: 'laptop', name: 'Windows' },
+    { id: 1, icon: 'smartphone', name: 'Android' },
+    { id: MAC_MODE, icon: 'laptop', name: 'Mac' },
+    { id: 3, icon: 'smartphone', name: 'iOS' },
   ];
 
   // Settings of the keyboard itself, one byte each; the driver's side is ConfigField.

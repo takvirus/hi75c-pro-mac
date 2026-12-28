@@ -188,6 +188,20 @@
     return percent === 0 ? t('battery.onPower') : t('battery.percentOnPower', { percent });
   }
 
+  // By how full it is, from the fullest. A number that cannot be true gets the last one.
+  const BATTERY_LEVELS = [
+    { from: 70, icon: 'battery-full' },
+    { from: 35, icon: 'battery-medium' },
+    { from: 15, icon: 'battery-low' },
+    { from: 0, icon: 'battery-warning' },
+  ];
+  const ON_POWER = { icon: 'battery-charging' };
+
+  function batteryLevel({ percent, isOnUSBPower }) {
+    if (percent > 100) return BATTERY_LEVELS.at(-1);
+    return isOnUSBPower ? ON_POWER : BATTERY_LEVELS.find(({ from }) => percent >= from);
+  }
+
   // The effect the keyboard is on, or null when the numbers do not say: none arrived, it is no
   // effect, or the game mode's number and its flag contradict each other.
   function wirelessEffect({ effectId, gameFlag }) {
@@ -374,6 +388,18 @@
     game_mode: t('air.state.game_mode'),
   };
 
+  // How much each of them matters: nothing to do, something to do first, or writing has stopped.
+  const AIR_LEVELS = {
+    ready: 'info',
+    locked: 'stopped',
+    unsaved: 'attention',
+    held: 'stopped',
+    review: 'stopped',
+    none: 'attention',
+    stale: 'attention',
+    game_mode: 'attention',
+  };
+
   // The driver's side is BluetoothLightingOutcome.
   const AIR_OUTCOMES = {
     applied: (time) => t('air.outcome.applied', { time }),
@@ -420,9 +446,9 @@
     module.exports = {
       SLOT_FIELDS, slotOf, createQueue, queueView, queueReduce,
       wizardInitial, wizardReduce, isBusy, mayHaveLostCable, colourProblem, colourName, splitBackups,
-      batteryText, wirelessEffect, wirelessSlot, wirelessSetting,
+      batteryText, batteryLevel, wirelessEffect, wirelessSlot, wirelessSetting,
       LAB_CONCLUDED, LAB_GAPS, labResultText, labLinkText, CENSUS_ENDS,
-      AIR_STATES, AIR_OUTCOMES, airSourceText, airOutcomeText,
+      AIR_STATES, AIR_LEVELS, AIR_OUTCOMES, airSourceText, airOutcomeText,
       BLUETOOTH_PROBLEMS, BLUETOOTH_VERDICTS, BLUETOOTH_BAD, BLUETOOTH_CHECKS, bluetoothProblemsText, bluetoothRunText,
     };
     return;
@@ -435,6 +461,7 @@
   const SNAPSHOT_MS = 500;
   const WIRELESS_READ_MS = 400; // between two looks at whether a read that was asked for has ended
 
+  const { draw, icon, setIcon, fillIcons } = window.HI75Icon;
   const bridge = window.HI75Bridge;
   const call = bridge.call;
   const TABS = ['light', 'keyboard', 'shortcuts', 'lab']; // the last one is hidden until asked for; see labShown
@@ -513,10 +540,35 @@
     if (el.textContent !== say(text)) el.textContent = say(text);
   }
 
-  function setMessage(el, text) {
-    setText(el, text || '');
+  const words = (text) => h('span', { class: 'words' }, text);
+  // The text of something that has an icon in front, which stays.
+  const setWords = (el, text) => setText(el.querySelector('.words'), text);
+
+  // A text with an icon in front of it, or nothing at all.
+  function setSigned(el, sign, text) {
+    if (!text) {
+      setText(el, '');
+      return;
+    }
+    if (!el.querySelector('.words')) el.replaceChildren(words(''));
+    setIcon(el, sign);
+    setWords(el, text);
+  }
+
+  // Everything that went wrong looks the same, wherever it is told.
+  const isError = (el) => el.className.split(' ').includes('error');
+
+  function setMessage(el, text, sign = isError(el) ? icon('triangle-alert') : null) {
+    if (sign) setSigned(el, sign, text);
+    else setText(el, text || '');
     el.hidden = !text;
   }
+
+  const savingSign = () => icon('loader-circle');
+  const savedSign = () => icon('circle-check');
+
+  // What a strip over the page is told with.
+  const LEVELS = { info: { icon: 'info' }, attention: { icon: 'triangle-alert' }, stopped: { icon: 'lock' } };
 
   const setLabel = (el, text) => el.setAttribute('aria-label', say(text));
 
@@ -1135,7 +1187,7 @@
     const progress = h('p', { class: isInSetup ? 'setup-status is-wait' : 'muted', id: 'wizard-progress', role: 'status' });
     const live = h('p', { class: 'live', id: 'wizard-live', role: 'status' });
     const error = h('p', { class: 'error', id: 'wizard-error', role: 'alert', hidden: true });
-    const done = button('wizard-done', t('wizard.done'), () => finishMax(run), { class: 'btn btn-main' });
+    const done = button('wizard-done', [icon('check'), t('wizard.done')], () => finishMax(run), { class: 'btn btn-main' });
     const saving = h('div', { class: 'step-body' });
     let builtStep = null;
 
@@ -1145,9 +1197,9 @@
       h(
         'div',
         { class: 'wizard-intro' },
-        !isInSetup && [h('h2', {}, t('wizard.title')), h('p', {}, t('wizard.intro'))],
+        !isInSetup && [h('h2', {}, icon('crosshair', { size: 20 }), t('wizard.title')), h('p', {}, t('wizard.intro'))],
         progress,
-        run.isRemeasure && !isInSetup && button('wizard-cancel', t('wizard.keepOld'), () => { app.wizard = null; render(); refreshReading(); }),
+        run.isRemeasure && !isInSetup && button('wizard-cancel', [icon('x'), t('wizard.keepOld')], () => { app.wizard = null; render(); refreshReading(); }),
       ),
       h('ol', { class: 'steps' }, items.map((s) => h('li', { id: `step-${s.id}` }, s.title, s.result, s.body))),
       saving,
@@ -1159,7 +1211,7 @@
         return [
           h('p', {}, item.text), wizardKeys(item.keys), live, error,
           h('p', { class: 'muted' }, t('wizard.speed.hint')),
-          h('div', { class: 'actions' }, button('wizard-skip', t('wizard.skip'), () => advanceWizard(run, { type: 'skip' }))),
+          h('div', { class: 'actions' }, button('wizard-skip', [t('wizard.skip'), icon('arrow-right')], () => advanceWizard(run, { type: 'skip' }))),
         ];
       }
       return [h('p', {}, item.text), wizardKeys(item.keys), live, error];
@@ -1190,13 +1242,13 @@
           item.body.replaceChildren(...(position === 'current' ? buildBody(item) : []));
           item.body.hidden = position !== 'current';
         }
-        saving.replaceChildren(...(index < 0 ? [h('p', {}, t('wizard.save')), error, h('div', { class: 'actions' }, button('wizard-retry-save', t('wizard.saveAgain'), () => advanceWizard(run, { type: 'retrySave' })))] : []));
+        saving.replaceChildren(...(index < 0 ? [h('p', {}, t('wizard.save')), error, h('div', { class: 'actions' }, button('wizard-retry-save', [icon('refresh-cw'), t('wizard.saveAgain')], () => advanceWizard(run, { type: 'retrySave' })))] : []));
         if (builtStep !== null && index >= 0) items[index].title.focus({ preventScroll: true });
         builtStep = state.step;
         toScrollTo = index > 0 ? items[index] : null;
       }
-      for (const item of items) setMessage(item.result, item.id === state.step ? '' : resultText(item.id, state));
-      setText(progress, index < 0 ? (state.message ? t('wizard.notSaved') : t('wizard.saving')) : t('wizard.progress', { number: index + 1, count: WIZARD_STEPS.length }));
+      for (const item of items) setMessage(item.result, item.id === state.step ? '' : resultText(item.id, state), savedSign());
+      setSigned(progress, state.message ? icon('triangle-alert') : savingSign(), index < 0 ? (state.message ? t('wizard.notSaved') : t('wizard.saving')) : t('wizard.progress', { number: index + 1, count: WIZARD_STEPS.length }));
       setText(live, liveText(state));
       setMessage(error, run.readError || state.message);
       done.disabled = run.busy;
@@ -1211,11 +1263,12 @@
 
   /* ---------- Lighting ---------- */
 
-  function field(id, title, group) {
+  // sign: the icon in front of the title.
+  function field(id, sign, title, group) {
     const value = h('span', { class: 'field-value', id: `value-${id}` });
     const error = h('p', { class: 'error', id: `error-${id}`, role: 'alert', hidden: true });
     return {
-      el: h('div', { class: 'field' }, h('div', { class: 'field-head' }, h('h3', { id: `label-${id}` }, title), value), group.el, group.caption, error),
+      el: h('div', { class: 'field' }, h('div', { class: 'field-head' }, h('h3', { id: `label-${id}` }, sign, title), value), group.el, group.caption, error),
       group, value, error,
     };
   }
@@ -1247,11 +1300,11 @@
     let current = null; // what that slot holds: { rgb, isFactory }
     const draft = () => input.value.slice(1).toLowerCase();
     const input = h('input', { type: 'color', id: 'colour-input', oninput: () => update(), 'aria-describedby': 'colour-note' });
-    const save = button('colour-save', t('colour.save'), () => {
+    const save = button('colour-save', [icon('check'), t('colour.save')], () => {
       const params = { ...target, rgb: draft() };
       writeColours(() => call('setPaletteColour', params));
     });
-    const reset = button('colour-reset', t('colour.reset'), () => {
+    const reset = button('colour-reset', [icon('rotate-ccw'), t('colour.reset')], () => {
       const params = { ...target };
       writeColours(() => call('resetPaletteColour', params));
     });
@@ -1300,14 +1353,14 @@
       value: e.id,
       className: 'effect',
       label: join([e.id, e.name], ', '),
-      content: [h('span', { class: 'effect-id' }, String(e.id)), h('span', { class: 'effect-name' }, e.name), pips.get(e.id)].filter(Boolean),
+      content: [icon(e.icon, { size: 18 }), h('span', { class: 'effect-name' }, e.name), h('span', { class: 'effect-id' }, String(e.id)), pips.get(e.id)].filter(Boolean),
     })),
   });
 
   const effectSection = (...content) => h(
     'section',
     { class: 'effect-section', 'aria-labelledby': 'label-effectId' },
-    h('div', { class: 'section-head' }, h('h2', { id: 'label-effectId' }, t('light.effects')), h('p', { class: 'muted' }, t('light.vendorNames'))),
+    h('div', { class: 'section-head' }, h('h2', { id: 'label-effectId' }, icon('layers', { size: 20 }), t('light.effects')), h('p', { class: 'muted' }, t('light.vendorNames'))),
     content,
   );
 
@@ -1327,9 +1380,9 @@
     const effect = effectGroup(pick('effectId'), pips);
 
     const fields = {
-      brightness: field('brightness', t('brightness'), brightness),
-      speed: field('speed', t('speed'), speed),
-      color: field('color', t('colour'), color),
+      brightness: field('brightness', icon('sun'), t('brightness'), brightness),
+      speed: field('speed', icon('gauge'), t('speed'), speed),
+      color: field('color', icon('palette'), t('colour'), color),
     };
     const effectError = h('p', { class: 'error', id: 'error-effectId', role: 'alert', hidden: true });
     const errors = { effectId: effectError, ...Object.fromEntries(SLOT_FIELDS.map((f) => [f, fields[f].error])) };
@@ -1389,7 +1442,7 @@
       const known = FX.effectById(view.effectId);
 
       setText(name, known ? known.name : t('light.unknownEffect', { id: view.effectId }));
-      setText(saveState, busy ? t('saving') : isSaved ? t('saved') : '');
+      setSigned(saveState, busy ? savingSign() : savedSign(), busy ? t('saving') : isSaved ? t('saved') : '');
       saveState.classList.toggle('is-saved', isSaved);
       noSlot.hidden = Boolean(slot);
       setText(noSlot, view.effectId === FX.OFF_EFFECT
@@ -1448,12 +1501,19 @@
 
   /* ---------- Settings of the keyboard itself ---------- */
 
+  const SETTINGS = {
+    sleepTimer: { name: t('sleepTimer'), icon: 'timer' },
+    knobMode: { name: t('knob'), icon: 'disc-3' },
+    debounce: { name: t('debounce'), icon: 'activity' },
+  };
+  const settingSign = (name) => icon(SETTINGS[name].icon);
+
   function keyboardView() {
     const choice = (id, options) => optionGroup({ id, labelledby: `label-${id}`, className: `levels levels-${id}`, upStep: -1, onPick: pickSetting(id), options });
     const fields = {
-      sleepTimer: field('sleepTimer', t('sleepTimer'), choice('sleepTimer', FX.SLEEP_PRESETS.map((v) => (
+      sleepTimer: field('sleepTimer', settingSign('sleepTimer'), SETTINGS.sleepTimer.name, choice('sleepTimer', FX.SLEEP_PRESETS.map((v) => (
         { value: v, className: 'step-btn', label: FX.sleepText(v), content: FX.sleepText(v) })))),
-      knobMode: field('knobMode', t('knob'), choice('knobMode', FX.KNOB_MODES.map((m) => (
+      knobMode: field('knobMode', settingSign('knobMode'), SETTINGS.knobMode.name, choice('knobMode', FX.KNOB_MODES.map((m) => (
         { value: m.id, className: 'step-btn', label: m.name, content: m.name })))),
     };
     const texts = {
@@ -1471,7 +1531,7 @@
     const el = h(
       'div',
       { class: 'settings' },
-      h('div', { class: 'section-head' }, h('h2', {}, t('settings.title')), saveState),
+      h('div', { class: 'section-head' }, h('h2', {}, icon('keyboard', { size: 20 }), t('settings.title')), saveState),
       Object.keys(SETTING_METHODS).map((name) => {
         fields[name].el.append(...texts[name].map((text) => h('p', { class: 'muted' }, text)));
         return fields[name].el;
@@ -1479,14 +1539,14 @@
       h(
         'div',
         { class: 'field' },
-        h('div', { class: 'field-head' }, h('h3', {}, t('debounce')), debounce),
+        h('div', { class: 'field-head' }, h('h3', {}, settingSign('debounce'), SETTINGS.debounce.name), debounce),
         h('p', { class: 'muted' }, t('settings.debounce.viewOnly')),
       ),
     );
 
     function update() {
       const { busy = null, saved = null, error = null } = app.setting || {};
-      setText(saveState, busy ? t('saving') : saved ? t('saved') : '');
+      setSigned(saveState, busy ? savingSign() : savedSign(), busy ? t('saving') : saved ? t('saved') : '');
       saveState.classList.toggle('is-saved', !busy && Boolean(saved));
       for (const [name, f] of Object.entries(fields)) {
         const value = settingShown(name);
@@ -1505,7 +1565,7 @@
      way to write. The one exception is the lighting, over each link where the owner allowed it. */
 
   const oldNote = () => h('p', { class: 'save-state', id: 'wireless-old' });
-  const showOld = (el, config) => setText(el, config.isOld ? t('wireless.old', { time: formatTime(config.readAt) }) : '');
+  const showOld = (el, config) => setSigned(el, icon('history'), config.isOld ? t('wireless.old', { time: formatTime(config.readAt) }) : '');
 
   function wirelessAccessView() {
     return notice(
@@ -1519,20 +1579,21 @@
       h(
         'div',
         { class: 'actions' },
-        button('wireless-ask', t('wireless.access.ask'), requestAccess, { class: 'btn btn-main' }),
-        button('wireless-settings', t('wireless.access.settings'), openAccessSettings),
+        button('wireless-ask', [icon('shield-check'), t('wireless.access.ask')], requestAccess, { class: 'btn btn-main' }),
+        button('wireless-settings', [icon('settings'), t('wireless.access.settings')], openAccessSettings),
       ),
+      icon('shield-check', { size: 20 }),
     );
   }
 
   // To the section that a text next to it speaks of.
-  const backupsLink = (place) => button(`open-backups-${place}`, t('backups.open'), openBackups, { class: 'link-btn' });
+  const backupsLink = (place) => button(`open-backups-${place}`, [icon('archive'), t('backups.open')], openBackups, { class: 'link-btn' });
 
   // A whole read that nothing explains: the bytes, and the one button that lets the lighting go on.
   function reviewBox(place) {
     const what = h('p', { id: `air-changes-${place}` });
     const error = h('p', { class: 'error', role: 'alert', id: `air-review-error-${place}`, hidden: true });
-    const goOn = button(`air-go-on-${place}`, t('air.review.goOn'), goOnFromRead);
+    const goOn = button(`air-go-on-${place}`, [icon('check'), t('air.review.goOn')], goOnFromRead);
     const el = h('div', { class: 'air-review', id: `air-review-${place}`, hidden: true }, h('p', {}, t('air.review.what')), what, h('p', {}, t('air.review.cable')), backupsLink(place), h('div', { class: 'lab-actions' }, goOn), error);
     return {
       el,
@@ -1543,6 +1604,13 @@
         setMessage(error, app.airError);
       },
     };
+  }
+
+  // By how the last change went. What is not here did not take effect, or was changed by hand meanwhile.
+  const OUTCOMES = { applied: { icon: 'circle-check' }, sent: { icon: 'send' }, held: { icon: 'lock' }, unexpected: { icon: 'triangle-alert' } };
+  function outcomeSign(last) {
+    const known = OUTCOMES[last && last.outcome];
+    return known ? icon(known.icon) : icon('info');
   }
 
   // isWritable: with controls for what the effect uses, in place of its values as text. isAir: over
@@ -1560,9 +1628,9 @@
     const slotNote = h('p', { class: 'muted', id: 'wireless-slot-note' });
     const effect = effectGroup(isWritable ? pickOne('effectId') : () => {}, new Map());
     const fields = !isWritable ? {} : {
-      brightness: field('brightness', t('brightness'), levelGroup('brightness', calibration.brightnessMax + 1, t('off'), t('brightness'), pickOne('brightness'))),
-      speed: field('speed', t('speed'), speedGroup(pickOne('speed'))),
-      color: field('color', t('colourSlot'), colourGroup(FX.COLORS.map((c) => ledDot(c.id)), pickOne('color'))),
+      brightness: field('brightness', icon('sun'), t('brightness'), levelGroup('brightness', calibration.brightnessMax + 1, t('off'), t('brightness'), pickOne('brightness'))),
+      speed: field('speed', icon('gauge'), t('speed'), speedGroup(pickOne('speed'))),
+      color: field('color', icon('palette'), t('colourSlot'), colourGroup(FX.COLORS.map((c) => ledDot(c.id)), pickOne('color'))),
     };
     const el = h(
       'div',
@@ -1581,7 +1649,7 @@
     }
 
     function update() {
-      const { busy: running, wanted, saved } = app.receiver;
+      const { busy: running, wanted, saved: isSaved } = app.receiver;
       const isSaving = running === 'lighting' || running === 'air';
       const busy = running === 'air' ? null : running; // over Bluetooth the controls do not wait
       const config = isAir ? wantedOverBluetooth() : isSaving ? withWanted(app.wireless.config, wanted) : app.wireless.config;
@@ -1591,15 +1659,15 @@
       setMessage(source, isAir && air.known ? airSourceText(air.known, formatDate) : '');
       const isOver = Boolean(air.last) && air.last.time === app.airSeen; // something was picked since, and needed no write
       const end = isTold && !isSaving && !isOver ? airOutcomeText(air, formatDate) : null;
-      setMessage(outcome, end);
+      setMessage(outcome, end, outcomeSign(air.last));
       outcome.classList.toggle('is-ok', Boolean(end) && air.last.outcome === 'applied');
       outcome.classList.toggle('is-bad', Boolean(end) && ['held', 'unexpected'].includes(air.last.outcome));
       const shown = wirelessEffect(config);
       const facts = calibration && wirelessSlot(config, calibration.brightnessMax);
       setText(name, shown ? shown.name : config.effectId === null ? t('wireless.effectMissing') : t('wireless.unknownEffect', { value: config.effectId }));
-      if (isSaving || saved) setText(old, isSaving ? t('saving') : t('saved'));
+      if (isSaving || isSaved) setSigned(old, isSaving ? savingSign() : savedSign(), isSaving ? t('saving') : t('saved'));
       else showOld(old, config);
-      old.classList.toggle('is-saved', !isSaving && saved);
+      old.classList.toggle('is-saved', !isSaving && isSaved);
       const rows = facts ? facts.map(({ name: term, text }) => h('div', {}, h('dt', {}, term), h('dd', {}, text))) : [];
       if (slotFacts.textContent !== rows.map((r) => r.textContent).join('')) slotFacts.replaceChildren(...rows);
       slotFacts.hidden = !facts || isWritable;
@@ -1634,14 +1702,13 @@
   }
 
   function wirelessKeyboardView() {
-    const names = { sleepTimer: t('sleepTimer'), knobMode: t('knob'), debounce: t('debounce') };
-    const values = Object.fromEntries(Object.keys(names).map((name) => [name, h('span', { class: 'field-value', id: `value-${name}` })]));
+    const values = Object.fromEntries(Object.keys(SETTINGS).map((name) => [name, h('span', { class: 'field-value', id: `value-${name}` })]));
     const old = oldNote();
     const el = h(
       'div',
       { class: 'settings' },
-      h('div', { class: 'section-head' }, h('h2', {}, t('settings.title')), old),
-      Object.entries(names).map(([name, title]) => h('div', { class: 'field' }, h('div', { class: 'field-head' }, h('h3', {}, title), values[name]))),
+      h('div', { class: 'section-head' }, h('h2', {}, icon('keyboard', { size: 20 }), t('settings.title')), old),
+      Object.entries(SETTINGS).map(([name, setting]) => h('div', { class: 'field' }, h('div', { class: 'field-head' }, h('h3', {}, settingSign(name), setting.name), values[name]))),
     );
     return {
       el,
@@ -1660,8 +1727,8 @@
     if (!config && !isAir) {
       const isWaiting = isReading || lastRead === 'none';
       return isWaiting
-        ? ['wireless-reading', () => notice(t('wireless.reading'), [])]
-        : ['wireless-nothing', () => notice(t('wireless.nothing.title'), [t('wireless.nothing.text')])];
+        ? ['wireless-reading', () => looking(t('wireless.reading'))]
+        : ['wireless-nothing', () => notice(t('wireless.nothing.title'), [t('wireless.nothing.text')], null, icon('info', { size: 20 }))];
     }
     if (tab === 'keyboard') return ['wireless-keyboard', wirelessKeyboardView];
     const { calibration } = app.status;
@@ -1675,12 +1742,15 @@
     if (!isWireless()) return;
     const { access, isReading } = app.wireless;
     setText($('wireless-what'), wirelessWhatText(app.wireless));
+    const level = wirelessLevel(app.wireless);
+    for (const name of Object.keys(LEVELS)) $('wireless-bar').classList.toggle(`is-${name}`, name === level);
+    setIcon($('wireless-bar'), icon(LEVELS[level].icon, { size: 20 }));
     setMessage($('wireless-read'), access === 'granted' ? wirelessReadText(app.wireless) : '');
     $('wireless-refresh').hidden = access !== 'granted';
     $('wireless-refresh').disabled = isReading || Boolean(app.receiver.busy);
     const ask = askToAllow(app.wireless);
     $('wireless-allow').hidden = !ask;
-    if (ask) setText($('wireless-allow'), ask.label);
+    if (ask) setWords($('wireless-allow'), ask.label);
     $('wireless-allow').disabled = isWriting();
     $('wireless-backups').hidden = !(isBluetooth() && app.wireless.bluetoothLighting.isOn && airState() === 'locked');
     setMessage($('wireless-error'), app.interrupted ? t('state.interrupted') : app.wirelessError);
@@ -1693,6 +1763,12 @@
     if (link !== 'receiver') return bluetoothLighting.isOn ? AIR_STATES[bluetoothLighting.state] : t('wireless.viewOnly');
     if (!isWriteOn) return t('receiver.viewOnly');
     return isWritable ? t('receiver.lightingOnly') : t('receiver.notWhole');
+  }
+
+  // How much that matters. The same cases as above: a switch that is off is as it should be.
+  function wirelessLevel({ link, isWriteOn, isWritable, bluetoothLighting }) {
+    if (link !== 'receiver') return bluetoothLighting.isOn ? AIR_LEVELS[bluetoothLighting.state] : 'info';
+    return isWriteOn && !isWritable ? 'attention' : 'info';
   }
 
   // Where the lighting could be changed, were it not for a switch: that switch. The dialog is the one
@@ -1763,14 +1839,14 @@
       id,
       name,
       what,
-      start: button(`bluetooth-run-${id}`, run, () => openRunDialog(id)),
+      start: button(`bluetooth-run-${id}`, [icon('send'), run], () => openRunDialog(id)),
       refusal: h('p', { class: 'muted', id: `bluetooth-refusal-${id}` }),
       result: h('div', { class: 'lab-result', id: `bluetooth-result-${id}`, hidden: true }),
     }));
     const el = h(
       'section',
       { class: 'lab-part' },
-      h('h3', {}, t('lab.bt')),
+      h('h3', {}, icon('bluetooth'), t('lab.bt')),
       h('p', {}, t('lab.bt.what')),
       h('p', {}, t('lab.bt.known')),
       h('p', {}, t('lab.bt.worst')),
@@ -1789,7 +1865,7 @@
       const { isOnBluetooth, isOn, isLocked, isUnsaved, reads, packets, problems, block } = bluetooth;
       const isRunning = app.receiver.busy === 'bluetooth';
       const isFree = !isWriting() && !isBusy;
-      setText(link, isRunning ? t('lab.bt.running') : !isOnBluetooth ? t('lab.bt.other') : block ? t('lab.bt.ready') : join(bluetoothProblemsText(problems), ' '));
+      setSigned(link, isRunning ? savingSign() : icon('info'), isRunning ? t('lab.bt.running') : !isOnBluetooth ? t('lab.bt.other') : block ? t('lab.bt.ready') : join(bluetoothProblemsText(problems), ' '));
       gathered.hidden = !isOnBluetooth;
       toggle.setAttribute('aria-checked', String(isOn));
       toggle.disabled = !isFree || !(isOn || isOnBluetooth); // off is possible anywhere
@@ -1837,7 +1913,7 @@
     const error = h('p', { class: 'error', id: 'air-error', role: 'alert', hidden: true });
     const review = reviewBox('keyboard');
     const toBackups = backupsLink('locked');
-    const el = h('section', { class: 'lab-part' }, h('h3', {}, t('air.title')), h('p', {}, t('air.what')), toggle, error, state, known, outcome, strays, toBackups, review.el);
+    const el = h('section', { class: 'lab-part' }, h('h3', {}, icon('bluetooth'), t('air.title')), h('p', {}, t('air.what')), toggle, error, state, known, outcome, strays, toBackups, review.el);
 
     function update() {
       const { isOnBluetooth, lighting } = app.lab.bluetooth;
@@ -1846,10 +1922,11 @@
       setText(isAllowed, lighting.isOn ? t('lab.switch.on') : t('lab.switch.off'));
       setMessage(error, lighting.state === 'review' ? '' : app.airError); // the box tells it then
       const isElsewhere = !lighting.isOn && !isOnBluetooth && !['locked', 'held', 'review'].includes(lighting.state);
-      setText(state, isElsewhere ? t('lab.bt.other') : AIR_STATES[lighting.state]);
+      const level = isElsewhere ? 'info' : AIR_LEVELS[lighting.state];
+      setSigned(state, icon(LEVELS[level].icon), isElsewhere ? t('lab.bt.other') : AIR_STATES[lighting.state]);
       toBackups.hidden = lighting.state !== 'locked';
       setMessage(known, lighting.known ? airSourceText(lighting.known, formatDate) : '');
-      setMessage(outcome, airOutcomeText(lighting, formatDate));
+      setMessage(outcome, airOutcomeText(lighting, formatDate), outcomeSign(lighting.last));
       setMessage(strays, lighting.state === 'locked' && lighting.changes.length > 0 ? t('air.lockedFor', { changes: changesText(lighting.changes) }) : '');
       review.update(lighting);
     }
@@ -1865,11 +1942,11 @@
       else if (app.lab.isOnReceiver) openLabDialog();
     }, { class: 'btn switch', role: 'switch', 'aria-checked': 'false' });
     const error = h('p', { class: 'error', id: 'lab-error', role: 'alert', hidden: true });
-    const el = h('section', { class: 'lab-part' }, h('h3', {}, t('receiver.title')), h('p', {}, t('lab.switch.what')), toggle, error, link);
+    const el = h('section', { class: 'lab-part' }, h('h3', {}, icon('radio'), t('receiver.title')), h('p', {}, t('lab.switch.what')), toggle, error, link);
 
     function update() {
       const { lab } = app;
-      setText(link, labLinkText(lab, isWired() ? null : app.wireless));
+      setSigned(link, icon('info'), labLinkText(lab, isWired() ? null : app.wireless));
       toggle.setAttribute('aria-checked', String(lab.isOn));
       toggle.disabled = isWriting() || lab.isBusy || !(lab.isOn || lab.isOnReceiver); // off is possible anywhere
       setText(isAllowed, lab.isOn ? t('lab.switch.on') : t('lab.switch.off'));
@@ -1892,8 +1969,8 @@
     const censusLink = h('p', { class: 'lab-link', id: 'census-link', role: 'status' });
     const censusError = h('p', { class: 'error', id: 'census-error', role: 'alert', hidden: true });
     const censusResult = h('div', { class: 'lab-result', id: 'census-result', hidden: true });
-    const start = button('census-start', t('lab.census.start'), startCensus);
-    const stop = button('census-stop', t('lab.census.stop'), stopCensus);
+    const start = button('census-start', [icon('play'), t('lab.census.start')], startCensus);
+    const stop = button('census-stop', [icon('square'), t('lab.census.stop')], stopCensus);
     const comparisons = {
       read: h('dd', { id: 'lab-read' }),
       backup: h('dd', { id: 'lab-backup' }),
@@ -1906,7 +1983,7 @@
       h(
         'section',
         { class: 'lab-part' },
-        h('h2', {}, t('lab.title')),
+        h('h2', {}, icon('flask-conical', { size: 20 }), t('lab.title')),
         h('p', {}, t('lab.what')),
         h('p', {}, t('lab.risk')),
         h('p', {}, t('lab.recover')),
@@ -1915,7 +1992,7 @@
       h(
         'section',
         { class: 'lab-part' },
-        h('h3', {}, t('lab.census')),
+        h('h3', {}, icon('list-checks'), t('lab.census')),
         h('p', { class: 'muted' }, t('lab.census.what')),
         censusLink,
         h('div', { class: 'lab-actions' }, start, stop),
@@ -1923,12 +2000,12 @@
         censusResult,
       ),
       bluetooth.el,
-      h('section', { class: 'lab-part' }, h('h3', {}, t('lab.round1')), h('p', { class: 'muted' }, t('lab.round1.why')), conclusion, concluded),
-      h('section', { class: 'lab-part' }, h('h3', {}, t('lab.round2')), h('p', { id: 'lab-round2' }, t('lab.round2.closed')), locked),
+      h('section', { class: 'lab-part' }, h('h3', {}, icon('history'), t('lab.round1')), h('p', { class: 'muted' }, t('lab.round1.why')), conclusion, concluded),
+      h('section', { class: 'lab-part' }, h('h3', {}, icon('lock'), t('lab.round2')), h('p', { id: 'lab-round2' }, t('lab.round2.closed')), locked),
       h(
         'section',
         { class: 'lab-part' },
-        h('h3', {}, t('lab.compare')),
+        h('h3', {}, icon('git-compare'), t('lab.compare')),
         h('dl', { class: 'lab-facts' }, row(t('lab.compare.read'), comparisons.read), row(t('lab.compare.backup'), comparisons.backup), row(t('lab.compare.intended'), comparisons.intended)),
       ),
     );
@@ -1951,7 +2028,7 @@
 
     function showCensus(census) {
       const { isEnabled, running, last } = census;
-      setText(censusLink, censusLinkText(census, isWired() ? null : app.wireless));
+      setSigned(censusLink, running ? savingSign() : icon('info'), censusLinkText(census, isWired() ? null : app.wireless));
       start.disabled = !isEnabled;
       stop.disabled = !running;
       stop.hidden = !running;
@@ -2072,7 +2149,7 @@
     if (!asked) return;
     const { experiment, intended, packets, reads } = asked;
     const carried = packets.filter((p) => p.origin === 'carried').map((p) => p.index);
-    setText($('bluetooth-run-title'), { B1: t('lab.bt.run.B1.title'), B2: t('lab.bt.run.B2.title') }[experiment]);
+    setWords($('bluetooth-run-title'), { B1: t('lab.bt.run.B1.title'), B2: t('lab.bt.run.B2.title') }[experiment]);
     const [change] = intended;
     setText($('bluetooth-run-text'), change
       ? t('lab.bt.run.B2.text', { offset: change.offset, before: effectText(change.before), after: effectText(change.after) })
@@ -2166,8 +2243,8 @@
       'li',
       { class: backup.selfTestState ? 'backup is-self-test' : 'backup' },
       h('span', { class: 'backup-when' }, when),
-      h('span', { class: 'backup-what' }, h('span', {}, backup.reason, backup.isManual && h('span', { class: 'kept' }, t('backups.kept'))), h('span', { class: 'muted' }, t('backups.effect', { effect: effectLabel(backup.effectId) }))),
-      !backup.selfTestState && button(`restore-${backup.id}`, t('backups.restore'), () => openRestore(backup), { 'aria-label': t('backups.restoreThis', { when }), 'data-restore': true }),
+      h('span', { class: 'backup-what' }, h('span', {}, backup.reason, backup.isManual && h('span', { class: 'kept' }, icon('pin'), t('backups.kept'))), h('span', { class: 'muted' }, t('backups.effect', { effect: effectLabel(backup.effectId) }))),
+      !backup.selfTestState && button(`restore-${backup.id}`, [icon('history'), t('backups.restore')], () => openRestore(backup), { 'aria-label': t('backups.restoreThis', { when }), 'data-restore': true }),
     );
   }
 
@@ -2195,20 +2272,20 @@
   }
 
   function backupsView() {
-    const now = button('backup-now', t('setup.backup.now'), backUpNow);
+    const now = button('backup-now', [icon('save'), t('setup.backup.now')], backUpNow);
     const rule = h('p', { class: 'muted', id: 'backup-rule', hidden: true });
     const originalRow = h('ul', { class: 'backups', id: 'backup-original-row' });
     const original = h(
       'section',
       { class: 'original', id: 'backup-original', 'aria-labelledby': 'h-original', hidden: true },
-      h('h4', { id: 'h-original' }, t('backups.original.title')),
+      h('h4', { id: 'h-original' }, icon('pin'), t('backups.original.title')),
       h('p', { class: 'muted' }, t('backups.original.text')),
       originalRow,
     );
     const originalError = h('p', { class: 'error', id: 'backup-original-error', hidden: true });
     const list = h('ul', { class: 'backups', id: 'backup-list' });
     const olderList = h('ul', { class: 'backups', id: 'backup-older-list', hidden: true });
-    const older = button('backup-older', '', () => {
+    const older = button('backup-older', [icon('chevron-right'), words('')], () => {
       app.areOlderShown = !app.areOlderShown;
       render();
     }, { class: 'link-btn', 'aria-controls': 'backup-older-list' });
@@ -2218,12 +2295,12 @@
     const error = h('p', { class: 'error', id: 'backup-error', role: 'alert', hidden: true });
     const news = h('p', { class: 'save-state is-saved', id: 'restore-state', role: 'status' });
     const facts = h('dl', { class: 'facts', id: 'calibration-facts' });
-    const measure = button('remeasure', '', () => {
+    const measure = button('remeasure', [icon('crosshair'), words('')], () => {
       if (!app.wizard) startWizard(true);
       selectTab('light', true);
     }, { class: 'link-btn' });
     const coloursText = h('p', { class: 'muted', id: 'colours-reason' });
-    const coloursButton = button('restore-colours', t('colours.restoreAll'), openColours);
+    const coloursButton = button('restore-colours', [icon('rotate-ccw'), t('colours.restoreAll')], openColours);
     const coloursState = h('p', { class: 'save-state is-saved', id: 'colours-state', role: 'status' });
     const dump = h('pre', { class: 'dump', id: 'raw-dump', tabindex: '0', 'aria-label': t('raw.label') });
     let shownBackups;
@@ -2237,14 +2314,14 @@
       h(
         'section',
         { 'aria-labelledby': 'h-backups' },
-        h('div', { class: 'section-head' }, h('h3', { id: 'h-backups' }, t('backups.title')), news, now),
+        h('div', { class: 'section-head' }, h('h3', { id: 'h-backups' }, icon('save'), t('backups.title')), news, now),
         rule, locked, interrupted, error, note, originalError, original, list, olderList, older,
       ),
       h(
         'div',
         { class: 'side' },
-        h('section', { class: 'colours', 'aria-labelledby': 'h-colours' }, h('h3', { id: 'h-colours' }, t('colours.title')), coloursText, coloursButton, coloursState),
-        h('section', { 'aria-labelledby': 'h-calibration' }, h('h3', { id: 'h-calibration' }, t('calibration.title')), facts, h('div', { class: 'links' }, measure, openSetupButton('backups-setup'))),
+        h('section', { class: 'colours', 'aria-labelledby': 'h-colours' }, h('h3', { id: 'h-colours' }, icon('palette'), t('colours.title')), coloursText, coloursButton, coloursState),
+        h('section', { 'aria-labelledby': 'h-calibration' }, h('h3', { id: 'h-calibration' }, icon('crosshair'), t('calibration.title')), facts, h('div', { class: 'links' }, measure, openSetupButton('backups-setup'))),
         h(
           'details',
           { class: 'raw', id: 'raw', open: app.isRawOpen, ontoggle: (e) => { app.isRawOpen = e.target.open; } },
@@ -2293,7 +2370,8 @@
         setMessage(rule, app.backups ? t('backups.rule', { count: app.backups.automaticLimit }) : '');
       }
       olderList.hidden = !app.areOlderShown || olderCount === 0;
-      setMessage(older, olderCount === 0 ? '' : app.areOlderShown ? t('backups.fewer') : t('backups.older', { count: olderCount }));
+      older.hidden = olderCount === 0;
+      setWords(older, app.areOlderShown ? t('backups.fewer') : t('backups.older', { count: olderCount }));
       older.setAttribute('aria-expanded', String(app.areOlderShown));
 
       const { backup } = app.setup;
@@ -2309,19 +2387,19 @@
       setMessage(note, isEmpty ? t('backups.none') : !app.backups && !app.backupsError ? t('backups.loading') : '');
       const failure = backup && backup.state === 'failed' ? join([t('setup.backup.failed'), backup.error], ' ') : null;
       setMessage(error, app.backupsError || failure);
-      setText(news, backupNews());
+      setSigned(news, backup && backup.state === 'saving' ? savingSign() : savedSign(), backupNews());
 
       const { calibration, originalPalette } = app.status;
       setText(coloursText, !isUsable() ? t('colours.needCable') : ORIGINAL_COLOURS[originalPalette]);
       coloursButton.disabled = originalPalette !== 'saved' || isLocked;
-      setText(coloursState, app.coloursRestored || '');
+      setSigned(coloursState, savedSign(), app.coloursRestored);
 
       const factsKey = calibrationKey(calibration);
       if (factsKey !== shownFacts) {
         shownFacts = factsKey;
         facts.replaceChildren(...calibrationFacts(calibration));
       }
-      setText(measure, calibration ? t('calibration.again') : t('calibration.now'));
+      setWords(measure, calibration ? t('calibration.again') : t('calibration.now'));
       measure.disabled = !isUsable();
 
       const hex = isUsable() && app.reading ? app.reading.rawHex : null;
@@ -2348,7 +2426,7 @@
 
   // The words of the dialog. Which buttons can be pressed is up to setRestoreBusy.
   function showRestore() {
-    setText($('restore-confirm'), restoring && restoring.busy ? t('writing') : t('backups.restore'));
+    setWords($('restore-confirm'), restoring && restoring.busy ? t('writing') : t('backups.restore'));
     if (!restoring) return;
     const { backup, now, error } = restoring;
     const values = { when: formatDate(backup.createdAt), effect: effectLabel(backup.effectId) };
@@ -2401,7 +2479,7 @@
 
   function showColours() {
     setMessage($('colours-error'), returning.error && t('colours.failed', { reason: returning.error }));
-    setText($('colours-confirm'), returning.busy ? t('writing') : t('colours.dialog.confirm'));
+    setWords($('colours-confirm'), returning.busy ? t('writing') : t('colours.dialog.confirm'));
   }
 
   function setColoursBusy(busy) {
@@ -2448,13 +2526,13 @@
      Takes the place of the tabs while it is open. What the steps are and which state each is in is
      in setup.js; here is what each state shows. Nothing in it writes to the keyboard. */
 
-  const STEP_NAMES = {
-    welcome: t('setup.step.welcome'),
-    connect: t('setup.step.connect'),
-    calibrate: t('setup.step.calibrate'),
-    backup: t('setup.step.backup'),
-    bluetooth: t('connection.bluetooth'),
-    ready: t('setup.step.ready'),
+  const STEPS = {
+    welcome: { name: t('setup.step.welcome'), icon: 'hand' },
+    connect: { name: t('setup.step.connect'), icon: 'cable' },
+    calibrate: { name: t('setup.step.calibrate'), icon: 'crosshair' },
+    backup: { name: t('setup.step.backup'), icon: 'save' },
+    bluetooth: { name: t('connection.bluetooth'), icon: 'bluetooth' },
+    ready: { name: t('setup.step.ready'), icon: 'circle-check' },
   };
 
   function setupFacts() {
@@ -2538,34 +2616,26 @@
     await refresh();
   }
 
-  const SVG = 'http://www.w3.org/2000/svg';
-
-  function drawShape([tag, attributes, text, inside]) {
-    const el = document.createElementNS(SVG, tag);
-    for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
-    el.append(...(text ? [text] : (inside || []).map(drawShape)));
-    return el;
-  }
-
   // The words beside a drawing say the same, so it is not read out.
   function drawing(name, className) {
     const { box, shapes } = SETUP.DRAWINGS[name];
-    return drawShape(['svg', { viewBox: box, class: `drawing ${className}`, 'aria-hidden': 'true' }, null, shapes]);
+    return draw(['svg', { viewBox: box, class: `drawing ${className}`, 'aria-hidden': 'true' }, null, shapes]);
   }
 
   const para = (text, className) => h('p', { class: className }, text);
-  const pointList = (points) => h('ul', { class: 'points' }, points.map(([icon, title, text]) => h('li', {}, drawing(icon, 'icon'), h('div', {}, title && h('h3', {}, title), h('p', {}, text)))));
+  const problem = (text) => h('p', { class: 'error' }, icon('triangle-alert'), words(text));
+  const pointList = (points) => h('ul', { class: 'points' }, points.map(([sign, title, text]) => h('li', {}, sign, h('div', {}, title && h('h3', {}, title), h('p', {}, text)))));
   // What to do by hand, in order; each with its drawing, if there is one.
   const handList = (items) => h('ol', { class: 'hands' }, items.map(([text, picture, extra]) => h('li', {}, picture && drawing(picture, 'scene'), h('p', {}, text), extra)));
 
   const nextStep = (step) => SETUP.STEPS[SETUP.STEPS.indexOf(step) + 1];
-  const goOn = (label) => button('setup-next', label || t('setup.next'), () => goTo(nextStep(app.setup.step)), { class: 'btn btn-main' });
+  const goOn = (label) => button('setup-next', [label || t('setup.next'), icon('arrow-right')], () => goTo(nextStep(app.setup.step)), { class: 'btn btn-main' });
   const skipTo = (step, label, extra) => button('setup-skip', label, () => goTo(step), extra);
   const waiting = (label) => button('setup-waiting', label, () => {}, { class: 'btn btn-main', disabled: true });
 
   const languageButton = (l, name) => button(`setup-lang-${l}`, name, () => switchLanguage(l), { class: 'btn', lang: l, 'aria-pressed': String(T.language() === l) });
 
-  const measureButton = (label, isRemeasure, className) => button('setup-measure', label, () => {
+  const measureButton = (label, isRemeasure, className) => button('setup-measure', [icon('crosshair'), label], () => {
     startWizard(isRemeasure);
     render();
   }, { class: className });
@@ -2595,15 +2665,15 @@
     };
     return h('ul', { class: 'summary' }, SETUP.TASKS.map((step) => {
       const isDone = SETUP.isDone(step, facts);
-      return h('li', { id: `setup-sum-${step}`, class: isDone ? 'is-done' : 'is-skipped' }, drawing(isDone ? 'done' : 'skipped', 'mark'), h('p', {}, lines[step][isDone ? 0 : 1]));
+      return h('li', { id: `setup-sum-${step}`, class: isDone ? 'is-done' : 'is-skipped' }, isDone ? icon('check') : icon('minus'), h('p', {}, lines[step][isDone ? 0 : 1]));
     }));
   };
 
   const tour = () => h('section', { class: 'tour' }, h('h3', {}, t('setup.ready.tabs')), h('dl', {}, [
-    [t('tab.light'), t('setup.ready.light')],
-    [t('tab.keyboard'), t('setup.ready.keyboard')],
-    [t('tab.shortcuts'), t('setup.ready.shortcuts')],
-  ].map(([name, text]) => h('div', {}, h('dt', {}, name), h('dd', {}, text)))));
+    [icon('lightbulb'), t('tab.light'), t('setup.ready.light')],
+    [icon('keyboard'), t('tab.keyboard'), t('setup.ready.keyboard')],
+    [icon('command'), t('tab.shortcuts'), t('setup.ready.shortcuts')],
+  ].map(([sign, name, text]) => h('div', {}, h('dt', {}, sign, name), h('dd', {}, text)))));
 
   const SETUP_TITLES = {
     welcome: [t('setup.welcome.title'), t('setup.welcome.lead')],
@@ -2617,17 +2687,18 @@
   /* Per step and state: { status: [tone, text], body, foot, view }.
      tone: 'wait', 'ok', 'todo' or 'warn'. foot: at the right end, the main action last.
      view: something that keeps itself up to date, such as the calibration, which also has a status of its own. */
-  const looking = () => ({ status: ['wait', t('notice.looking')], foot: [waiting(t('setup.next'))] });
+  const lookingStep = () => ({ status: ['wait', t('notice.looking')], foot: [waiting(t('setup.next'))] });
+  const TONES = { wait: { icon: 'loader-circle' }, ok: { icon: 'circle-check' }, todo: { icon: 'circle-arrow-right' }, warn: { icon: 'triangle-alert' } };
   const SCREENS = {
     welcome: {
       intro: () => ({
         body: [
           h('div', { class: 'choose-language', role: 'group', 'aria-label': t('language.label') }, languageButton('vi', t('language.vi')), languageButton('en', t('language.en'))),
           pointList([
-            ['cable', t('setup.welcome.cable'), t('setup.welcome.cableText')],
-            ['bluetooth', t('setup.welcome.bluetooth'), t('setup.welcome.bluetoothText')],
-            ['save', t('setup.welcome.backup'), t('setup.welcome.backupText')],
-            ['about', t('setup.welcome.independent'), t('setup.welcome.independentText')],
+            [icon('cable', { size: 20 }), t('setup.welcome.cable'), t('setup.welcome.cableText')],
+            [icon('bluetooth', { size: 20 }), t('setup.welcome.bluetooth'), t('setup.welcome.bluetoothText')],
+            [icon('save', { size: 20 }), t('setup.welcome.backup'), t('setup.welcome.backupText')],
+            [icon('info', { size: 20 }), t('setup.welcome.independent'), t('setup.welcome.independentText')],
           ]),
         ],
         foot: [goOn(t('setup.welcome.start'))],
@@ -2637,8 +2708,8 @@
       looking: () => ({ status: ['wait', t('notice.looking')], body: connectBody(), foot: connectFoot() }),
       failed: () => ({
         status: ['warn', t('notice.statusFailed')],
-        body: [para(app.statusError, 'error')],
-        foot: [skipTo('bluetooth', t('setup.connect.skip')), button('setup-retry', t('retry'), () => refresh(), { class: 'btn btn-main' })],
+        body: [problem(app.statusError)],
+        foot: [skipTo('bluetooth', t('setup.connect.skip')), button('setup-retry', [icon('refresh-cw'), t('retry')], () => refresh(), { class: 'btn btn-main' })],
       }),
       missing: () => ({ status: ['wait', t('setup.connect.missing')], body: connectBody(), foot: connectFoot() }),
       receiver: () => ({ status: ['wait', t('setup.connect.receiver')], body: connectBody(), foot: connectFoot() }),
@@ -2652,7 +2723,7 @@
       found: () => ({ status: ['ok', t('setup.connect.found')], body: [para(t('setup.connect.keep'))], foot: [goOn()] }),
     },
     calibrate: {
-      looking,
+      looking: lookingStep,
       cable: () => ({ status: ['wait', t('setup.calibrate.needCable')], foot: [skipTo('backup', t('setup.calibrate.skip')), waiting(t('setup.calibrate.start'))] }),
       intro: () => ({
         status: ['todo', t('setup.calibrate.ready')],
@@ -2663,7 +2734,7 @@
         isLeadHidden: true,
         view: wizardView(app.wizard, true),
         foot: [app.wizard.isRemeasure
-          ? button('setup-keep', t('wizard.keepOld'), () => { app.wizard = null; render(); setupView.title.focus({ preventScroll: true }); })
+          ? button('setup-keep', [icon('x'), t('wizard.keepOld')], () => { app.wizard = null; render(); setupView.title.focus({ preventScroll: true }); })
           : skipTo('backup', t('setup.calibrate.skip'))],
       }),
       done: (facts) => {
@@ -2676,30 +2747,30 @@
       },
     },
     backup: {
-      looking,
+      looking: lookingStep,
       cable: () => ({ status: ['wait', t('setup.backup.needCable')], body: backupBody(), foot: [skipTo('bluetooth', t('setup.backup.skip')), waiting(t('setup.backup.now'))] }),
       none: () => ({
         status: ['todo', t('backups.none')],
         body: backupBody(),
-        foot: [skipTo('bluetooth', t('setup.backup.skip')), button('setup-backup', t('setup.backup.now'), backUpNow, { class: 'btn btn-main' })],
+        foot: [skipTo('bluetooth', t('setup.backup.skip')), button('setup-backup', [icon('save'), t('setup.backup.now')], backUpNow, { class: 'btn btn-main' })],
       }),
       saving: () => ({ status: ['wait', t('setup.backup.saving')], body: backupBody(), foot: [waiting(t('setup.backup.now'))] }),
       failed: () => ({
         status: ['warn', t('setup.backup.failed')],
-        body: [para(app.setup.backup.error, 'error'), ...backupBody()],
-        foot: [skipTo('bluetooth', t('setup.backup.skip')), button('setup-backup', t('retry'), backUpNow, { class: 'btn btn-main' })],
+        body: [problem(app.setup.backup.error), ...backupBody()],
+        foot: [skipTo('bluetooth', t('setup.backup.skip')), button('setup-backup', [icon('refresh-cw'), t('retry')], backUpNow, { class: 'btn btn-main' })],
       }),
       saved: () => ({ status: ['ok', t('setup.backup.saved', { when: formatDate(app.setup.backup.saved.createdAt) })], body: backupBody(), foot: [goOn()] }),
       existing: (facts) => ({ status: ['ok', t('setup.backup.existing', { count: facts.backups })], body: backupBody(), foot: [goOn()] }),
     },
     bluetooth: {
-      looking,
+      looking: lookingStep,
       cable: (facts) => ({ status: ['todo', t('setup.bluetooth.cable')], body: toBluetoothBody(true), foot: [skipBluetooth(facts, { class: 'btn btn-main' })] }),
       waiting: (facts) => ({ status: ['wait', t('setup.bluetooth.waiting')], body: toBluetoothBody(false), foot: [skipBluetooth(facts)] }),
       ask: (facts) => ({
         status: ['todo', t('setup.bluetooth.ask')],
         body: [para(t('wireless.access.why')), para(t('wireless.access.privacy')), para(t('setup.bluetooth.askNext'))],
-        foot: [skipBluetooth(facts), button('setup-ask', t('wireless.access.ask'), requestAccess, { class: 'btn btn-main' })],
+        foot: [skipBluetooth(facts), button('setup-ask', [icon('shield-check'), t('wireless.access.ask')], requestAccess, { class: 'btn btn-main' })],
       }),
       denied: (facts) => ({
         isLeadHidden: true,
@@ -2708,17 +2779,17 @@
           handList([
             [t('setup.bluetooth.path')],
             [t('setup.bluetooth.turnOn'), null, drawing('allow', 'row')],
-            [t('setup.bluetooth.restart'), null, button('setup-reopen', t('setup.bluetooth.reopen'), reopenApp)],
+            [t('setup.bluetooth.restart'), null, button('setup-reopen', [icon('refresh-cw'), t('setup.bluetooth.reopen')], reopenApp)],
           ]),
           para(t('setup.bluetooth.reopenSelf'), 'muted'),
           para(t('wireless.access.updated'), 'muted'),
         ],
-        foot: [skipBluetooth(facts), button('setup-settings', t('wireless.access.settings'), openAccessSettings, { class: 'btn btn-main' })],
+        foot: [skipBluetooth(facts), button('setup-settings', [icon('settings'), t('wireless.access.settings')], openAccessSettings, { class: 'btn btn-main' })],
       }),
       granted: () => ({ status: ['ok', t('setup.bluetooth.granted')], body: [para(t('setup.bluetooth.grantedText'))], foot: [goOn()] }),
     },
     ready: {
-      looking,
+      looking: lookingStep,
       partial: (facts) => ({ status: ['ok', t('setup.ready.partial')], ...readyRest(facts) }),
       complete: (facts) => ({ status: ['ok', t('setup.ready.complete')], ...readyRest(facts) }),
     },
@@ -2726,7 +2797,7 @@
 
   const readyRest = (facts) => ({
     body: [summary(facts), tour(), para(t('setup.ready.again'), 'muted')],
-    foot: [button('setup-finish', t('setup.ready.finish'), () => closeSetup(true), { class: 'btn btn-main' })],
+    foot: [button('setup-finish', [icon('check'), t('setup.ready.finish')], () => closeSetup(true), { class: 'btn btn-main' })],
   });
 
   let setupView = null; // { step, key, screen, items, … }: what is built now
@@ -2735,17 +2806,17 @@
     const items = SETUP.STEPS.map((step) => {
       const mark = h('span', { class: 'setup-mark' });
       const word = h('span', { class: 'setup-word' });
-      const link = button(`setup-go-${step}`, h('span', { class: 'setup-step-name' }, STEP_NAMES[step]), () => goTo(step), { class: 'setup-go' });
+      const link = button(`setup-go-${step}`, [icon(STEPS[step].icon), h('span', { class: 'setup-step-name' }, STEPS[step].name)], () => goTo(step), { class: 'setup-go' });
       link.append(word);
       return { step, mark, word, link, el: h('li', {}, mark, link) };
     });
-    const later = button('setup-later', '', () => closeSetup(false), { class: 'link-btn' });
+    const later = button('setup-later', [icon('clock'), words('')], () => closeSetup(false), { class: 'link-btn' });
     const [title, lead, status, body, note, foot] = [
       h('h2', { id: 'setup-title', tabindex: '-1' }), h('p', { class: 'setup-lead', id: 'setup-lead' }),
       h('p', { class: 'setup-status', id: 'setup-status', role: 'status' }), h('div', { class: 'setup-body', id: 'setup-body' }),
       h('p', { class: 'error', id: 'setup-note', role: 'alert', hidden: true }), h('div', { class: 'actions' }),
     ];
-    const back = button('setup-back', t('setup.back'), () => goTo(SETUP.STEPS[SETUP.STEPS.indexOf(app.setup.step) - 1]));
+    const back = button('setup-back', [icon('arrow-left'), t('setup.back')], () => goTo(SETUP.STEPS[SETUP.STEPS.indexOf(app.setup.step) - 1]));
     const page = h('div', { class: 'setup-page' }, h('div', { class: 'setup-sheet' }, title, lead, status, body));
     $('setup').replaceChildren(
       h('nav', { class: 'setup-rail', 'aria-labelledby': 'setup-name' }, h('p', { class: 'setup-name', id: 'setup-name' }, t('setup.name')), h('ol', { id: 'setup-steps' }, items.map((i) => i.el)), later),
@@ -2772,14 +2843,15 @@
       const progress = SETUP.progressOf(s, step, facts);
       if (el.className !== `setup-step is-${progress}`) {
         el.className = `setup-step is-${progress}`;
-        mark.replaceChildren(...(['done', 'skipped'].includes(progress) ? [drawing(progress, 'mark')] : []));
+        mark.replaceChildren(...(progress === 'done' ? [icon('check')] : progress === 'skipped' ? [icon('minus')] : []));
       }
       const isOptional = s === 'bluetooth' && progress === 'next';
       setText(word, progress === 'done' ? t('setup.isDone') : progress === 'skipped' ? t('setup.isSkipped') : isOptional ? t('setup.isOptional') : '');
       if (s === step) link.setAttribute('aria-current', 'step');
       else link.removeAttribute('aria-current');
     }
-    setText(v.later, isComplete ? t('setup.close') : t('setup.later'));
+    setIcon(v.later, isComplete ? icon('x') : icon('clock'));
+    setWords(v.later, isComplete ? t('setup.close') : t('setup.later'));
     v.back.hidden = step === SETUP.STEPS[0];
 
     // Built anew only when what is on it changes, so that a poll moves nothing and keeps the focus.
@@ -2794,9 +2866,9 @@
       $('setup').setAttribute('data-state', state);
       setText(v.title, title);
       setMessage(v.lead, screen.isLeadHidden ? '' : lead);
-      const [tone, text] = screen.status || ['', ''];
+      const [tone, text] = screen.status || [null, ''];
       v.status.className = `setup-status is-${tone}`;
-      setText(v.status, text);
+      setSigned(v.status, tone && icon(TONES[tone].icon), text);
       v.body.replaceChildren(...(screen.view ? [screen.view.el] : screen.body || []).filter(Boolean));
       v.foot.replaceChildren(...screen.foot);
       Object.assign(v, { step, key, screen });
@@ -2811,12 +2883,15 @@
 
   const isStatic = { update() {} };
 
-  function notice(title, lines, extra) {
-    return { el: h('div', { class: 'notice' }, h('h2', {}, title), lines.filter(Boolean).map((text) => h('p', {}, text)), extra), ...isStatic };
+  // sign: the icon in front of the title.
+  function notice(title, lines, extra, sign = icon('triangle-alert', { size: 20 })) {
+    return { el: h('div', { class: 'notice' }, h('h2', {}, sign, title), lines.filter(Boolean).map((text) => h('p', {}, text)), extra), ...isStatic };
   }
 
-  const openSetupButton = (id) => button(id, t('setup.open'), () => openSetup(), { class: 'link-btn' });
-  const retryButton = () => button('retry', t('retry'), () => refresh());
+  const looking = (title) => notice(title, [], null, icon('loader-circle', { size: 20 }));
+
+  const openSetupButton = (id) => button(id, [icon('book-open'), t('setup.open')], () => openSetup(), { class: 'link-btn' });
+  const retryButton = () => button('retry', [icon('refresh-cw'), t('retry')], () => refresh());
 
   function unpluggedView(dongle, interrupted) {
     return {
@@ -2827,10 +2902,10 @@
         h(
           'div',
           { class: 'notice' },
-          h('h2', {}, t('unplugged.title')),
+          h('h2', {}, icon('unplug', { size: 20 }), t('unplugged.title')),
           h('p', {}, t('unplugged.text')),
           dongle && h('p', {}, t('unplugged.receiver')),
-          interrupted && h('p', { class: 'error' }, t('state.interrupted')),
+          interrupted && problem(t('state.interrupted')),
           openSetupButton('open-setup'),
         ),
       ),
@@ -2864,20 +2939,20 @@
   function chooseView(tab) {
     const { status } = app;
     if (app.statusError) return [`status-error:${say(app.statusError)}`, () => notice(t('notice.statusFailed'), [app.statusError], retryButton())];
-    if (!status) return ['loading', () => notice(t('notice.looking'), [])];
-    if (tab === 'lab') return app.lab ? ['lab', labView] : ['loading', () => notice(t('notice.looking'), [])];
+    if (!status) return ['loading', () => looking(t('notice.looking'))];
+    if (tab === 'lab') return app.lab ? ['lab', labView] : ['loading', () => looking(t('notice.looking'))];
     if (isWireless()) return chooseWirelessView(tab);
     if (status.connection !== 'wired') return [`unplugged:${status.dongle}:${app.interrupted}`, () => unpluggedView(status.dongle, app.interrupted)];
     if (!isUsable()) return [`model:${status.model}`, () => wrongModelView(status.model)];
     if (tab === 'keyboard') {
       if (app.reading && app.reading.settings) return ['keyboard', keyboardView];
       if (app.readError) return [`read-error:${say(app.readError)}`, () => notice(t('notice.settingsFailed'), [app.readError], retryButton())];
-      return ['reading', () => notice(t('notice.readingSettings'), [])];
+      return ['reading', () => looking(t('notice.readingSettings'))];
     }
     if (app.wizard) return [`wizard:${app.wizard.id}`, () => wizardView(app.wizard)];
     if (app.queue) return [`light:${calibrationKey(status.calibration)}`, () => lightView(status.calibration)];
     if (app.readError) return [`read-error:${say(app.readError)}`, () => notice(t('notice.lightingFailed'), [app.readError], retryButton())];
-    return ['reading', () => notice(t('notice.readingLighting'), [])];
+    return ['reading', () => looking(t('notice.readingLighting'))];
   }
 
   const mounted = {};
@@ -2900,7 +2975,7 @@
     renderWireless();
     renderSetup();
     const note = app.busyNote || app.languageError || app.setupError;
-    setMessage($('busy-note'), isSetupOpen() ? '' : note);
+    setMessage($('busy-note'), isSetupOpen() ? '' : note, icon(LEVELS.attention.icon));
     if (isSetupOpen()) return;
     if (app.tab === 'keyboard') loadOpenedBackups();
     renderLabTab();
@@ -2933,7 +3008,7 @@
     const link = $('lab-toggle');
     link.hidden = !app.lab;
     link.disabled = isWriting() || Boolean(app.lab) && app.lab.isBusy;
-    setText(link, !app.lab ? '' : labShown() ? t('lab.hide') : t('lab.show'));
+    if (app.lab) setWords(link, labShown() ? t('lab.hide') : t('lab.show'));
     setMessage($('lab-toggle-error'), app.labTabError);
   }
 
@@ -2946,7 +3021,12 @@
     const pill = $('connection');
     const wireless = () => (isBluetooth() ? t('connection.bluetooth') : isSilent() ? t('connection.receiverSilent') : t('connection.receiver'));
     pill.classList.toggle('is-wired', isWired() || (isWireless() && !isSilent()));
-    setText(pill, !app.status ? t('connection.looking') : isWired() ? t('connection.wired') : isWireless() ? wireless() : t('connection.none'));
+    const sign = () => (isBluetooth() ? icon('bluetooth') : icon('radio'));
+    setSigned(
+      pill,
+      !app.status ? savingSign() : isWired() ? icon('cable') : isWireless() ? sign() : icon('unplug'),
+      !app.status ? t('connection.looking') : isWired() ? t('connection.wired') : isWireless() ? wireless() : t('connection.none'),
+    );
   }
 
   // The strip below says from when; with that here as well, the smallest window has no room.
@@ -2955,7 +3035,7 @@
   // Only without the cable: how to ask for it over the cable is not known.
   function renderBattery() {
     const battery = isWireless() && !app.statusError ? app.wireless.battery : null;
-    setText($('battery'), battery ? markOld(battery, batteryText(battery)) : '');
+    setSigned($('battery'), battery && icon(batteryLevel(battery).icon), battery ? markOld(battery, batteryText(battery)) : '');
   }
 
   // Shown only when the latest status brought it. Unlike the rest of the page, it does not stay
@@ -2971,7 +3051,7 @@
     const pill = $('os-mode');
     pill.classList.toggle('is-mac', isMac);
     pill.classList.toggle('is-not-mac', isRead && !isMac);
-    setText(pill, !isRead ? '' : wireless ? markOld(wireless, label()) : label());
+    setSigned(pill, known ? icon(known.icon) : icon('circle-question-mark'), !isRead ? '' : wireless ? markOld(wireless, label()) : label());
     setText($('os-mode-hint'), isRead && !isMac && !(wireless && wireless.isOld) ? t('osMode.toMac') : '');
     // In the restore dialog. Set here so that it stays right if the mode changes while that is open.
     setText($('restore-os-mode'), isRead ? t('restore.osModeNow', { name: name() }) : t('restore.osMode'));
@@ -3030,7 +3110,7 @@
   // In the current language. The frame stays the same one, so what the user selected there does too.
   function showShortcuts() {
     if (!shortcuts) return;
-    if (shortcuts === 'opening') $('panel-shortcuts').replaceChildren(notice(t('shortcuts.opening'), []).el);
+    if (shortcuts === 'opening') $('panel-shortcuts').replaceChildren(looking(t('shortcuts.opening')).el);
     else if (shortcuts === 'missing') $('panel-shortcuts').replaceChildren(notice(t('shortcuts.missing.title'), [t('shortcuts.missing.text')]).el);
     else tellShortcuts();
   }
@@ -3093,6 +3173,7 @@
     $('mock-bar').hidden = false;
     bridge.mock.mountPanel($('mock-bar'));
   }
+  fillIcons(document);
   showLanguage(T.languageOf(window.location, window.navigator.language));
   showRestore();
   for (const l of T.LANGUAGES) $(`lang-${l}`).addEventListener('click', () => switchLanguage(l));

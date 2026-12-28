@@ -5,12 +5,13 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import {
-  createWalk, failsLoudly, hasVietnamese, keysInUse, loadPage, parallelTable, strayVietnamese, textsOf,
+  createWalk, failsLoudly, hasVietnamese, iconsInUse, keysInUse, loadPage, parallelTable, pictographs, shippedFiles, strayVietnamese, textsOf,
 } from '../web-checks.mjs';
 
 const require = createRequire(import.meta.url);
 const HI75 = require('./data.js');
 const T = require('./strings.js');
+const { ICONS } = require('./icons.js');
 const failures = [];
 const check = (ok, message) => { if (!ok) failures.push(message); };
 const duplicates = (list) => [...new Set(list.filter((v, i) => list.indexOf(v) !== i))];
@@ -123,12 +124,21 @@ gate('the same keys and values in both languages', () => parallelTable(T.TABLE, 
 gate('keys in use', () => keysInUse(FOLDER, 'check-data.mjs', T.TABLE));
 gate('a missing key or value fails at once', () => failsLoudly(T));
 
+// --- Icons ---
+gate('icons: named and there', () => iconsInUse(FOLDER, 'check-data.mjs', ICONS));
+gate('icons: no pictures that are characters', () => pictographs(shippedFiles(FOLDER, 'check-data.mjs').map((name) => FOLDER + name)));
+gate('icons: one for each group', () => {
+  const icons = categories.map((c) => c.icon);
+  assert.deepEqual(duplicates(icons), []);
+  return `${icons.length} groups`;
+});
+
 // Names, legends of keys and what the manual says in English.
 const NAMES = [
-  'Fn', 'Game', 'Email', 'Mac', 'Win', 'Android', 'iOS', 'Reset', 'PrtSc', 'ScrLk', 'Pause', 'Ins', 'Home', 'Page Up', 'Page Down',
+  'LEOBOG', 'Hi75C Pro', 'Fn', 'Game', 'Email', 'Mac', 'Win', 'Android', 'iOS', 'Reset', 'PrtSc', 'ScrLk', 'Pause', 'Ins', 'Home', 'Page Up', 'Page Down',
   ...layout.keys.flatMap((k) => [k.label, k.printed]), ...actions.flatMap((a) => a.effects?.names ?? []),
 ];
-const isAlike = (text) => NAMES.includes(text) || /^(BT \d|2\.4G|(Fn \+ )?(\S|F\d+|Win|Tab|Esc|Del|End|Backspace))$/.test(text);
+const isAlike = (text) => NAMES.includes(text.trim()) || /^(BT \d|2\.4G|(Fn \+ )?(\S|F\d+|Win|Tab|Esc|Del|End|Backspace))$/.test(text);
 
 /* Opens the page and goes through everything that can be selected, filtered and searched for;
    at every stop it is looked at in both languages. */
@@ -165,6 +175,7 @@ gate('the page in English is English', () => {
     page.look();
   }
   assert.deepEqual([...walk.problems].slice(0, 5), []);
+  assert.ok(walk.controls.withIcon > 100, `control: ${walk.controls.withIcon} controls with an icon`);
   const accented = [...walk.said.vi].filter(hasVietnamese).length;
   assert.ok(walk.states.size > 90 && accented > 300, `control: ${walk.states.size} states, ${accented} Vietnamese texts`);
   assert.deepEqual(walk.unseen(T.TABLE).filter((key) => !key.startsWith('words.')), [], 'texts that the page never showed');

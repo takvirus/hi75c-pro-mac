@@ -115,12 +115,12 @@ const HI75 = {
   },
 
   categories: [
-    { id: 'connect', name: t('cat.connect') },
-    { id: 'os', name: t('cat.os') },
-    { id: 'light', name: t('cat.light') },
-    { id: 'knob', name: t('cat.knob') },
-    { id: 'keys', name: t('cat.keys') },
-    { id: 'system', name: t('cat.system') },
+    { id: 'connect', icon: 'bluetooth', name: t('cat.connect') },
+    { id: 'os', icon: 'laptop', name: t('cat.os') },
+    { id: 'light', icon: 'lightbulb', name: t('cat.light') },
+    { id: 'knob', icon: 'disc-3', name: t('cat.knob') },
+    { id: 'keys', icon: 'keyboard', name: t('cat.keys') },
+    { id: 'system', icon: 'settings', name: t('cat.system') },
   ],
 
   /* ---------- Names of keys ----------

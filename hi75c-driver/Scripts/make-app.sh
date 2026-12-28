@@ -10,11 +10,17 @@ name="Hi75C Pro"
 bundle_id="local.hi75c.pro"
 libusb="libusb-1.0.0.dylib"
 libusb_source="/opt/homebrew/opt/libusb/lib/$libusb"
+libusb_licence="/opt/homebrew/opt/libusb/COPYING"
+notices="$(cd "$package/.." && pwd)/THIRD-PARTY-NOTICES.md"
 
 fail() { echo "error: $*" >&2; exit 1; }
 
 version="$(sed -n 's/^ *static let version = "\([0-9][0-9.]*\)"$/\1/p' "$package/Sources/Hi75Core/Storage.swift")"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "no version found in Storage.swift (got '$version')"
+
+# The app carries a copy of libusb, so it carries the licence too. Checked before the long build.
+grep -q "GNU LESSER GENERAL PUBLIC LICENSE" "$libusb_licence" || fail "libusb's licence is not at $libusb_licence"
+[[ -s "$notices" ]] || fail "there is no $notices"
 
 echo "== Building $name $version"
 swift build --package-path "$package" -c release --product Hi75App
@@ -33,6 +39,9 @@ cp "$bin/hi75ctl" "$contents/MacOS/hi75ctl"
 cp -L "$libusb_source" "$contents/Frameworks/$libusb"
 chmod 755 "$contents/Frameworks/$libusb"
 bash "$package/Scripts/copy-ui.sh" "$contents/Resources/ui"
+mkdir -p "$contents/Resources/licenses"
+cp "$libusb_licence" "$contents/Resources/licenses/libusb-COPYING.txt"
+cp "$notices" "$contents/Resources/licenses/THIRD-PARTY-NOTICES.md"
 
 cat > "$contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -90,6 +99,8 @@ for binary in "$contents/MacOS/$name" "$contents/MacOS/hi75ctl" "$contents/Frame
     echo "$(basename "$binary"): $(grep -c "" <<< "$links") lines from otool -L, libusb from @rpath, no /opt/homebrew"
 done
 [ -z "$(find "$contents/Resources" -name '.*' -o -name '*.mjs')" ] || fail "development files in the bundle"
+cmp "$libusb_licence" "$contents/Resources/licenses/libusb-COPYING.txt" || fail "libusb's licence is not in the bundle"
+cmp "$notices" "$contents/Resources/licenses/THIRD-PARTY-NOTICES.md" || fail "the notices are not in the bundle"
 
 mkdir -p "$dist"
 rm -rf "$dist/$name.app"

@@ -25,7 +25,7 @@
     // The parts of the Keyboard tab that other texts send the owner to; check.mjs knows them by these keys.
     'section.wireless': { vi: 'Không dây', en: 'Wireless' },
     'section.backups': { vi: 'Sao lưu và khôi phục', en: 'Backups and restore' },
-    'version': { vi: 'bản {version}', en: 'version {version}' },
+    'version': { vi: '{version} · Không chính thức', en: '{version} · Unofficial' },
     'connection.looking': { vi: 'Đang tìm…', en: 'Looking…' },
     'connection.wired': { vi: 'Đã nối dây', en: 'Wired' },
     'connection.bluetooth': { vi: 'Bluetooth', en: 'Bluetooth' },
@@ -112,7 +112,7 @@
     'setup.welcome.cable': { vi: 'Qua dây USB-C', en: 'Over the USB-C cable' },
     'setup.welcome.cableText': { vi: 'Chỉnh đèn, màu, núm xoay và hẹn giờ ngủ.', en: 'Change the lighting, colors, knob, and sleep timer.' },
     'setup.welcome.bluetooth': { vi: 'Qua Bluetooth', en: 'Over Bluetooth' },
-    'setup.welcome.bluetoothText': { vi: 'Xem pin và cài đặt đang dùng. Chỉ xem, không chỉnh được.', en: 'See the battery and the current settings. View only.' },
+    'setup.welcome.bluetoothText': { vi: 'Xem pin và cài đặt đang dùng. Đổi được đèn sau khi bạn cho phép.', en: 'See the battery and the current settings. Changing the lighting is possible once you allow it.' },
     'setup.welcome.backup': { vi: 'Luôn sao lưu trước', en: 'Always backed up first' },
     'setup.welcome.backupText': { vi: 'Trước mỗi lần ghi vào bàn phím, ứng dụng lưu lại cài đặt cũ trên máy Mac này.', en: 'Before each change, the app saves the old settings on this Mac.' },
     'setup.welcome.independent': { vi: 'Dự án độc lập', en: 'An independent project' },
@@ -351,7 +351,7 @@
     'air.review.goOn': { vi: 'Tôi đã xem các byte này. Tiếp tục ghi qua Bluetooth từ cài đặt vừa đọc', en: 'I have looked at these bytes. Go on writing over Bluetooth from what was just read' },
     'air.dialog.title': { vi: 'Cho phép đổi đèn qua Bluetooth?', en: 'Allow lighting changes over Bluetooth?' },
     'air.dialog.sent': { vi: 'Mỗi lần đổi, ứng dụng gửi lại trọn mười gói cài đặt, không chỉ phần đèn. Gói nào không được xác nhận đúng thì ứng dụng dừng ngay và không gửi lại.', en: 'Every change sends all ten packets of settings again, not only the lighting. If a packet is not confirmed correctly, the app stops at once and does not send it again.' },
-    'air.dialog.measured': { vi: 'Cách ghi này mới được đo hai lần trên chính bàn phím này, và cả hai lần đều ổn. Chúng tôi chưa biết ai khác làm việc này trên dòng máy này, hay từ máy Mac.', en: 'This way of writing has been measured only twice, on this very keyboard, and both went well. We know of nobody else who has done it on this model or from a Mac.' },
+    'air.dialog.measured': { vi: 'Cách ghi này mới chỉ được dùng trên một chiếc bàn phím, của tác giả, và đến nay lần nào cũng được xác nhận. Chúng tôi chưa biết ai khác làm việc này trên dòng máy này, hay từ máy Mac.', en: 'This way of writing has been used on one keyboard only, the author’s, where every change so far was confirmed. We know of nobody else who has done it on this model or from a Mac.' },
     'air.dialog.worst': { vi: 'Trường hợp xấu nhất: bàn phím phải nạp lại firmware bằng công cụ của hãng, chỉ chạy trên Windows.', en: 'In the worst case the keyboard needs its firmware flashed again with the manufacturer’s tool, which runs only on Windows.' },
     'air.dialog.fn': { vi: 'Nếu bạn đổi cài đặt bằng phím Fn mà ứng dụng không nhận ra, lần đổi đèn kế tiếp có thể đưa cài đặt đó về giá trị ứng dụng đang biết.', en: 'If you change a setting with an Fn shortcut and the app does not notice, the next lighting change may set it back to what the app knows.' },
     'air.dialog.recover': { vi: 'Nếu thấy có gì không ổn, hãy cắm dây USB-C và khôi phục một bản ở mục Sao lưu và khôi phục của thẻ Bàn phím.', en: 'If something looks wrong, connect the USB-C cable and restore a backup in the Backups and restore section of the Keyboard tab.' },
@@ -567,7 +567,7 @@
     'bridge.badReply': { vi: 'Ứng dụng trả về dữ liệu không đọc được.', en: 'The app returned data that can’t be read.' },
 
     // The simulated keyboard of bridge.js: what it answers, in the words of the driver
-    'mock.version': { vi: 'mô phỏng', en: 'simulation' },
+    'mock.version': { vi: 'bản mô phỏng', en: 'simulation' },
     'mock.reason.effect': { vi: 'Trước khi đổi hiệu ứng', en: 'Before changing the effect' },
     'mock.reason.change': { vi: 'Trước khi đổi {names}', en: 'Before changing the {names}' },
     'mock.reason.selfTest': { vi: 'Tự kiểm tra ghi: trạng thái thử, không cần khôi phục', en: 'Write self-test: a test state, no need to restore it' },

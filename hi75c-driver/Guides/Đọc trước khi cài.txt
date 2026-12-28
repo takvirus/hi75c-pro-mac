@@ -28,8 +28,8 @@ LẦN ĐẦU DÙNG
    bàn phím chỉ phải đo một lần.
 3. Sao lưu: lưu lại cài đặt đang có trước khi chỉnh. Bản này luôn được
    giữ.
-4. Bluetooth: không bắt buộc, chỉ cần nếu bạn muốn xem pin khi dùng
-   không dây.
+4. Bluetooth: không bắt buộc, chỉ cần nếu bạn muốn dùng ứng dụng khi bàn
+   phím chạy không dây.
 
 Có thể bấm "Cài đặt sau" lúc nào cũng được; lần mở sau, ứng dụng quay lại
 đúng bước đó. Muốn xem lại: menu Hi75C Pro > "Hướng dẫn cài đặt…".
@@ -37,19 +37,25 @@ Có thể bấm "Cài đặt sau" lúc nào cũng được; lần mở sau, ứn
 Cắm dây thì không cần cấp quyền nào cho ứng dụng.
 
 
-DÙNG BLUETOOTH
-Qua Bluetooth ứng dụng chỉ XEM được pin và cài đặt, không chỉnh được.
-Muốn chỉnh thì cắm dây.
+DÙNG BLUETOOTH VÀ ĐẦU THU 2.4G
+Khi không cắm dây, ứng dụng cho xem pin và cài đặt đang dùng. Ứng dụng
+cũng đổi được đèn, nhưng chỉ sau khi bạn tự bật ở mục "Không dây" của thẻ
+"Bàn phím": "Cho phép đổi đèn qua Bluetooth" và "Cho phép ghi qua đầu thu
+2.4G" là hai công tắc riêng, lúc đầu đều tắt. Hãy đọc lời báo của ứng dụng
+trước khi đồng ý; cách ghi này mới chỉ được dùng trên một chiếc bàn phím.
 
-Để xem pin, macOS đòi quyền "Giám sát đầu vào". Ứng dụng chỉ xin khi bạn
-bấm nút "Xin quyền". Cho quyền xong mà ứng dụng chưa nhận ra thì thoát
-rồi mở lại.
+Mọi việc khác vẫn cần dây: màu tự đặt, núm xoay, hẹn giờ ngủ, đo bàn phím
+và khôi phục bản sao lưu.
+
+Khi không cắm dây, macOS đòi quyền "Giám sát đầu vào". Ứng dụng chỉ xin
+khi bạn bấm nút "Xin quyền". Cho quyền xong mà ứng dụng chưa nhận ra thì
+thoát rồi mở lại.
 
 Cài bản mới đè lên bản cũ thì phải cho quyền lại: trong danh sách Giám sát
 đầu vào, chọn Hi75C Pro, bấm dấu − để bỏ, rồi bấm dấu + để thêm lại.
 
-Ứng dụng không ghi lại và không gửi đi phím bạn gõ. Nó chỉ đọc kênh
-trạng thái riêng của bàn phím.
+Ứng dụng không ghi lại và không gửi đi phím bạn gõ. Nó chỉ dùng kênh
+riêng của bàn phím dành cho trạng thái và cài đặt.
 
 
 SAO LƯU

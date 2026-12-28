@@ -86,7 +86,7 @@
   }
 
   /* ---------- Drawings ----------
-     [tag, attributes, text]. Lines take the colour of the text; `accent` marks what matters. */
+     Of what to do by hand; the signs are icons, see icon.js. [tag, attributes, text]. Lines take the colour of the text; `accent` marks what matters. */
 
   const PLUG = [
     ['rect', { x: 15, y: 5, width: 10, height: 8, rx: 2.5 }],
@@ -106,12 +106,6 @@
   ];
 
   const DRAWINGS = {
-    cable: { box: '0 0 40 40', shapes: PLUG },
-    bluetooth: { box: '0 0 40 40', shapes: RUNE },
-    save: { box: '0 0 40 40', shapes: [['path', { d: 'M20 6v18M12.5 17l7.5 7.5 7.5-7.5M7 26v5a3 3 0 0 0 3 3h20a3 3 0 0 0 3-3v-5' }]] },
-    about: { box: '0 0 40 40', shapes: [['circle', { cx: 20, cy: 20, r: 14 }], ['path', { d: 'M20 18.5v8.5M20 13v.2' }]] },
-    done: { box: '0 0 16 16', shapes: [['path', { d: 'M3.5 8.5l3 3 6-7' }]] },
-    skipped: { box: '0 0 16 16', shapes: [['path', { d: 'M4 8h8' }]] },
     plugIn: {
       box: '0 0 240 120',
       shapes: [

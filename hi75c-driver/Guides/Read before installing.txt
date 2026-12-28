@@ -29,7 +29,7 @@ The app opens its “Setup guide” and takes you through each step:
    keyboard needs this only once.
 3. Back up: save the current settings before you change anything. This
    backup is always kept.
-4. Bluetooth: optional, only for seeing the battery when the keyboard is
+4. Bluetooth: optional, only for using the app while the keyboard is
    wireless.
 
 You can click “Set up later” at any time. The next time you open the app,
@@ -39,11 +39,18 @@ the Hi75C Pro menu.
 With the cable, the app needs no permission at all.
 
 
-BLUETOOTH
-Over Bluetooth, the app can only SHOW the battery and settings. To change
-anything, connect the cable.
+BLUETOOTH AND THE 2.4G RECEIVER
+Without the cable, the app shows the battery and the current settings. It
+can also change the lighting, but only after you turn that on yourself, in
+the “Wireless” section of the “Keyboard” tab: “Allow lighting changes over
+Bluetooth” and “Allow writing over the 2.4G receiver” are two separate
+switches, both off at first. Read what the app tells you before you agree;
+this way of writing has been used on one keyboard only.
 
-To show the battery, macOS requires the “Input Monitoring” permission. The
+Everything else needs the cable: your own colors, the knob, the sleep
+timer, calibrating, and restoring a backup.
+
+Without the cable, macOS requires the “Input Monitoring” permission. The
 app asks for it only when you click “Request permission”. If the app does
 not notice the permission, quit it and open it again.
 
@@ -52,7 +59,7 @@ in the Input Monitoring list, select Hi75C Pro, click − to remove it, then
 click + to add it again.
 
 The app does not record what you type and does not send it anywhere. It
-reads only the keyboard’s own status channel.
+uses only the keyboard’s own channel for its status and settings.
 
 
 BACKUPS

@@ -13,7 +13,10 @@
 <a class="skip" href="#viec-can-lam" data-i18n="page.skip"></a>
 
 <header class="masthead">
-  <h1 data-i18n="page.title"></h1>
+  <div class="brand">
+    <h1><span class="wordmark">LEOBOG</span> Hi75C Pro <span class="page-name" data-i18n="page.name"></span></h1>
+    <p class="unofficial" data-i18n="page.unofficial"></p>
+  </div>
   <p><span data-i18n="page.intro"></span> <b>Fn</b>.</p>
 </header>
 
@@ -32,10 +35,10 @@
   </div>
 
   <aside class="tasks" id="viec-can-lam" aria-labelledby="h-tasks" tabindex="-1">
-    <h2 id="h-tasks" data-i18n="tasks.title"></h2>
+    <h2 id="h-tasks" data-icon="list-checks" data-icon-size="20"><span data-i18n="tasks.title"></span></h2>
     <label class="search">
       <span class="search-label" data-i18n="tasks.search"></span>
-      <input type="search" id="search" data-i18n-placeholder="tasks.example" autocomplete="off" spellcheck="false">
+      <span class="search-box" data-icon="search"><input type="search" id="search" data-i18n-placeholder="tasks.example" autocomplete="off" spellcheck="false"></span>
     </label>
     <div class="chips" id="chips" role="group" data-i18n-aria-label="tasks.filter"></div>
     <div class="task-list" id="task-list"></div>
@@ -43,23 +46,23 @@
 
   <div class="reference">
     <section class="block block-wide" aria-labelledby="h-troubles">
-      <h2 id="h-troubles" data-i18n="troubles.title"></h2>
+      <h2 id="h-troubles" data-icon="life-buoy" data-icon-size="20"><span data-i18n="troubles.title"></span></h2>
       <ul class="troubles" id="troubles"></ul>
     </section>
 
     <section class="block" aria-labelledby="h-knob">
-      <h2 id="h-knob" data-i18n="knob.title"></h2>
+      <h2 id="h-knob" data-icon="disc-3" data-icon-size="20"><span data-i18n="knob.title"></span></h2>
       <div id="knob-table"></div>
       <button type="button" class="link-btn" id="knob-open" data-i18n="knob.how"></button>
     </section>
 
     <section class="block" aria-labelledby="h-facts">
-      <h2 id="h-facts" data-i18n="facts.title"></h2>
+      <h2 id="h-facts" data-icon="info" data-icon-size="20"><span data-i18n="facts.title"></span></h2>
       <ul class="facts" id="facts"></ul>
     </section>
 
     <section class="block block-wide" aria-labelledby="h-frow">
-      <h2 id="h-frow" data-i18n="fRow.titleMac"></h2>
+      <h2 id="h-frow" data-icon="keyboard" data-icon-size="20"><span data-i18n="fRow.titleMac"></span></h2>
       <p class="block-intro" id="frow-intro"></p>
       <ul class="frow" id="frow-mac"></ul>
       <p class="caveat" id="frow-caveat"></p>
@@ -79,6 +82,8 @@
 <script src="i18n.js"></script>
 <script src="strings.js"></script>
 <script src="data.js"></script>
+<script src="icons.js"></script>
+<script src="icon.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

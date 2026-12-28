@@ -14,6 +14,8 @@
   const TABLE = {
     // The page itself
     'page.title': { vi: 'Phím tắt Hi75C Pro', en: 'Hi75C Pro shortcuts' },
+    'page.name': { vi: 'Phím tắt', en: 'Shortcuts' },
+    'page.unofficial': { vi: 'Không chính thức', en: 'Unofficial' },
     'page.skip': { vi: 'Bỏ qua hình bàn phím, tới danh sách việc', en: 'Skip the keyboard picture and go to the list of tasks' },
     'page.intro': { vi: 'Chữ màu ở mặt trước phím là việc phím đó làm khi bấm cùng', en: 'The colored text on the front of a key says what the key does when pressed with' },
     'board.label': { vi: 'Hình bàn phím', en: 'Picture of the keyboard' },

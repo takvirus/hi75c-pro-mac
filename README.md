@@ -4,7 +4,7 @@
 battery and the OS mode, and adjust the keyboard's settings from a window, without memorising a
 single Fn shortcut.
 
-![macOS 26](https://img.shields.io/badge/macOS-26-black) ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange) ![Version 0.15.0](https://img.shields.io/badge/version-0.15.0-blue) ![MIT licence](https://img.shields.io/badge/licence-MIT-green) ![Unofficial](https://img.shields.io/badge/LEOBOG-unofficial-lightgrey)
+![macOS 26](https://img.shields.io/badge/macOS-26-black) ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange) ![Version 0.15.1](https://img.shields.io/badge/version-0.15.1-blue) ![MIT licence](https://img.shields.io/badge/licence-MIT-green) ![Unofficial](https://img.shields.io/badge/LEOBOG-unofficial-lightgrey)
 
 **English** · [Tiếng Việt](README.vi.md)
 
@@ -163,7 +163,6 @@ Things worth knowing before changing how the app talks to the keyboard:
 - Apple Silicon and macOS 26 only. The app is signed ad hoc, not notarised.
 - Brightness and speed changes over Bluetooth are implemented and tested in simulation, but have not
   yet been tried on the keyboard.
-- The welcome step of the setup guide still describes Bluetooth as view only.
 - The sleep timer and knob settings read back correctly; whether the keyboard then behaves
   accordingly is for the owner to observe.
 
@@ -186,4 +185,5 @@ LEOBOG. You use the app at your own risk.
 Released under the [MIT licence](LICENSE).
 
 The app that `make-app.sh` builds contains a copy of [libusb](https://libusb.info), which is under
-the LGPL 2.1. If you pass a built app on, include libusb's licence with it.
+the LGPL 2.1; its licence is inside the app. The icons are from [Lucide](https://lucide.dev) (ISC).
+See [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).

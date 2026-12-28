@@ -5,7 +5,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import {
-  FakeElement, createWalk, failsLoudly, hasVietnamese, keysInUse, loadPage, parallelTable, strayVietnamese, textsOf,
+  FakeElement, createWalk, failsLoudly, hasVietnamese, iconsInUse, keysInUse, loadPage, parallelTable, pictographs, shippedFiles, strayVietnamese, textsOf,
 } from '../web-checks.mjs';
 
 const require = createRequire(import.meta.url);
@@ -97,7 +97,7 @@ const calibrated = (effectId, osMode) => {
 
 // The tabs and the sections of the page, by their names in one language. isHidden: not in the tab bar at first.
 function placesOnPage(language, html = read('index.html')) {
-  const tabs = [...html.matchAll(/<button [^>]*id="tab-(\w+)"[^>]*data-i18n="([\w.]+)"( hidden)?>/g)].map(([, id, key, hidden]) => ({ id, name: T.TABLE[key][language], isHidden: Boolean(hidden) }));
+  const tabs = [...html.matchAll(/<button [^>]*id="tab-(\w+)"[^>]*?( hidden)?><span data-i18n="([\w.]+)">/g)].map(([, id, hidden, key]) => ({ id, name: T.TABLE[key][language], isHidden: Boolean(hidden) }));
   const panels = html.split(/(?=<section class="panel[ "])/).slice(1);
   assert.equal(panels.length, tabs.length, 'control: a panel for each tab');
   const sections = panels.flatMap((panel, i) => [...panel.matchAll(/data-i18n="(section\.\w+)"/g)].map(([, key]) => ({ name: T.TABLE[key][language], tab: tabs[i].name })));
@@ -214,7 +214,7 @@ await check('places: every text that names a tab or a section names one that is 
   // And so is a place that goes away while the texts stay.
   const html = read('index.html');
   for (const key of ['section.wireless', 'section.backups', 'tab.light']) {
-    const gone = html.replace(`data-i18n="${key}"`, key.startsWith('tab') ? `data-i18n="${key}" hidden` : '');
+    const gone = html.replace(key.startsWith('tab') ? `><span data-i18n="${key}">` : `data-i18n="${key}"`, key.startsWith('tab') ? ` hidden><span data-i18n="${key}">` : '');
     assert.notEqual(gone, html, key);
     const counted = texts.filter(([, language, text, options]) => placesIn(text, language, { ...options, page: placesOnPage(language, gone) }).wrong.length > 0).length;
     assert.ok(counted > 0, `${key} is gone, and no text is caught`);
@@ -1001,7 +1001,7 @@ await check('error codes: every one the mock can throw is one the native side ca
 
 await check('page: every looked-up id and CSS variable exists, no browser dialogs, no other hosts', () => {
   const [html, css, app, bridge] = ['index.html', 'style.css', 'app.js', 'bridge.js'].map(read);
-  const scripts = app + bridge + ['i18n.js', 'strings.js', 'effects.js'].map(read).join('');
+  const scripts = app + bridge + ['i18n.js', 'strings.js', 'effects.js', 'setup.js', 'icons.js', 'icon.js'].map(read).join('');
   const ids = [...app.matchAll(/\$\('([\w-]+)'\)/g)].map((m) => m[1]);
   assert.ok(ids.includes('mock-bar'), 'control: the id scan finds a known id');
   for (const id of new Set(ids)) assert.ok(html.includes(`id="${id}"`) || app.includes(`button('${id}'`), `#${id} is not defined`);
@@ -1029,8 +1029,8 @@ const pageErrors = [];
 process.on('unhandledRejection', (error) => pageErrors.push(error));
 
 // Texts that are the same in both languages: names, legends of keys, numbers with their units.
-const NAMES = ['Hi75C Pro', 'English', 'Bluetooth', '2.4G', 'Windows', 'Android', 'Mac', 'iOS', 'Tiếng Việt', ...FX.LAYOUT.keys.map((k) => k.label)];
-const isAlike = (text) => NAMES.includes(text) || /^(#[0-9A-F]{6}|[0-9A-F]{2}( [0-9A-F]{2})*|x|Byte \d+)$/.test(text);
+const NAMES = ['LEOBOG', 'Hi75C Pro', 'English', 'Bluetooth', '2.4G', 'Windows', 'Android', 'Mac', 'iOS', 'Tiếng Việt', ...FX.LAYOUT.keys.map((k) => k.label)];
+const isAlike = (text) => NAMES.includes(text.trim()) || /^(#[0-9A-F]{6}|[0-9A-F]{2}( [0-9A-F]{2})*|x|Byte \d+)$/.test(text);
 
 // Every page of every check below is looked at in both languages whenever it has settled.
 const walk = createWalk(isAlike);
@@ -1245,7 +1245,9 @@ await check('page: no OS mode is shown when it was not read, and none is left ov
     assert.deepEqual(modeOn(page), NO_MODE, name);
   }
   const css = read('style.css');
-  assert.match(css, /\.badges > :empty \{ position: absolute; \}\n\.badges > :empty::before \{ display: none; \}/, 'an empty badge draws no dot');
+  // The icon of a badge goes with its text, so an empty one draws nothing.
+  assert.match(css, /\.badges > :empty \{ position: absolute; \}/);
+  assert.doesNotMatch(css, /\.pill[^{]*::before/, 'an empty badge draws no dot');
   return `${Object.keys(lose).length} ways`;
 });
 
@@ -1726,17 +1728,17 @@ await check('bluetooth: the permission is asked for, and the settings opened, on
   // Each in a function, and that function in the click handlers of two buttons, or of one.
   assert.deepEqual(appLines('requestAccess'), [
     "const requestAccess = () => askWireless(() => call('wirelessAskForAccess'));",
-    "button('wireless-ask', t('wireless.access.ask'), requestAccess, { class: 'btn btn-main' }),",
-    "foot: [skipBluetooth(facts), button('setup-ask', t('wireless.access.ask'), requestAccess, { class: 'btn btn-main' })],",
+    "button('wireless-ask', [icon('shield-check'), t('wireless.access.ask')], requestAccess, { class: 'btn btn-main' }),",
+    "foot: [skipBluetooth(facts), button('setup-ask', [icon('shield-check'), t('wireless.access.ask')], requestAccess, { class: 'btn btn-main' })],",
   ]);
   assert.deepEqual(appLines('openAccessSettings'), [
     "const openAccessSettings = () => askWireless(() => call('wirelessOpenSettings'));",
-    "button('wireless-settings', t('wireless.access.settings'), openAccessSettings),",
-    "foot: [skipBluetooth(facts), button('setup-settings', t('wireless.access.settings'), openAccessSettings, { class: 'btn btn-main' })],",
+    "button('wireless-settings', [icon('settings'), t('wireless.access.settings')], openAccessSettings),",
+    "foot: [skipBluetooth(facts), button('setup-settings', [icon('settings'), t('wireless.access.settings')], openAccessSettings, { class: 'btn btn-main' })],",
   ]);
   assert.deepEqual(appLines('reopenApp'), [
     "const reopenApp = () => askWireless(() => call('reopenApp'));",
-    "[t('setup.bluetooth.restart'), null, button('setup-reopen', t('setup.bluetooth.reopen'), reopenApp)],",
+    "[t('setup.bluetooth.restart'), null, button('setup-reopen', [icon('refresh-cw'), t('setup.bluetooth.reopen')], reopenApp)],",
   ]);
   assert.deepEqual(appLines('rereadWireless'), ['async function rereadWireless() {', "$('wireless-refresh').addEventListener('click', rereadWireless);"]);
   const page = await openWireless({ wireless: { access: 'not_determined' } });
@@ -1993,7 +1995,7 @@ await check('receiver: everything that writes over it has one place on the page,
     "const startCensus = () => askCensus(() => call('labCensusStart'));", "const stopCensus = () => askCensus(() => call('labCensusStop'));",
   ]);
   assert.deepEqual([...appLines('startCensus'), ...appLines('stopCensus')].filter((line) => !line.startsWith('const s') || line.includes('button(')), [
-    "const start = button('census-start', t('lab.census.start'), startCensus);", "const stop = button('census-stop', t('lab.census.stop'), stopCensus);",
+    "const start = button('census-start', [icon('play'), t('lab.census.start')], startCensus);", "const stop = button('census-stop', [icon('square'), t('lab.census.stop')], stopCensus);",
   ]);
   assert.deepEqual(appLines('pickReceiver'), ['const pickReceiver = (field) => (value) => {', 'const pickOne = isAir ? pickBluetooth : pickReceiver;']);
   assert.equal(appLines('pickOne(').length, 4, 'effect, brightness, speed and colour');
@@ -2661,7 +2663,7 @@ await check('air: each method has one place on the page, and the switch goes on 
   assert.deepEqual(appLines('setBluetoothLighting('), ['if (lighting.isOn) setBluetoothLighting(false);', 'allowingAir.error = await setBluetoothLighting(true);']);
   assert.deepEqual(appLines('confirmAir'), ['async function confirmAir() {', "$('air-confirm').addEventListener('click', confirmAir);"]);
   assert.deepEqual(appLines('writeOverBluetooth('), ['if (!isWriting()) writeOverBluetooth(patch);', 'async function writeOverBluetooth(first) {']);
-  assert.deepEqual(appLines('goOnFromRead').slice(1), ["const goOn = button(`air-go-on-${place}`, t('air.review.goOn'), goOnFromRead);"]);
+  assert.deepEqual(appLines('goOnFromRead').slice(1), ["const goOn = button(`air-go-on-${place}`, [icon('check'), t('air.review.goOn')], goOnFromRead);"]);
   return '3 methods';
 });
 
@@ -2673,9 +2675,9 @@ await check('air: the switch asks first and says plainly what may happen, in bot
   await page.click('air-switch');
   assert.equal(page.$('air-dialog').open, true);
   const text = said(page, 'air-dialog-text');
-  for (const part of [/trọn mười gói/, /đo hai lần trên chính bàn phím này.*chưa biết ai khác.*từ máy Mac/, /nạp lại firmware.*chỉ chạy trên Windows/, /phím Fn.*đưa cài đặt đó về giá trị/, /cắm dây USB-C và khôi phục/]) assert.match(text, part);
+  for (const part of [/trọn mười gói/, /trên một chiếc bàn phím, của tác giả.*lần nào cũng được xác nhận.*chưa biết ai khác.*từ máy Mac/, /nạp lại firmware.*chỉ chạy trên Windows/, /phím Fn.*đưa cài đặt đó về giá trị/, /cắm dây USB-C và khôi phục/]) assert.match(text, part);
   const { en } = Object.fromEntries(['en'].map((l) => [l, ['sent', 'measured', 'worst', 'fn', 'recover'].map((k) => T.t(`air.dialog.${k}`)[l]).join(' ')]));
-  for (const part of [/all ten packets/, /measured only twice, on this very keyboard/, /nobody else.*this model or from a Mac/, /only on Windows/, /Fn shortcut/, /restore a backup/]) assert.match(en, part);
+  for (const part of [/all ten packets/, /used on one keyboard only, the author’s, where every change so far was confirmed/, /nobody else.*this model or from a Mac/, /only on Windows/, /Fn shortcut/, /restore a backup/]) assert.match(en, part);
   await page.click('air-cancel');
   assert.equal(page.$('air-switch').getAttribute('aria-checked'), 'false');
   await page.click('air-switch');
@@ -2931,7 +2933,7 @@ await check('tabs: three, and the lab only while the one link asks for it, which
     assert.deepEqual(tabBar(page), ['light', 'keyboard', 'shortcuts'], way);
     for (const tab of ['light', 'keyboard', 'shortcuts']) {
       await page.click(`tab-${tab}`);
-      const traces = page.$(`panel-${tab}`).all().filter((el) => !el.firstElementChild && /Thử nghiệm|\bLab\b/.test(el.textContent)).map((el) => el.id);
+      const traces = page.$(`panel-${tab}`).all().filter((el) => !el.firstElementChild && /Thử nghiệm|\bLab\b/.test(el.textContent)).map((el) => el.id || el.parentElement.id);
       assert.deepEqual(traces, tab === 'keyboard' ? ['lab-toggle'] : [], `${way}, ${tab}: no other trace`);
     }
     // The arrow keys go round the three.
@@ -3151,7 +3153,7 @@ await check('version: its place is in the top bar, outside every tab panel, and 
   const place = '<p class="app-version" id="app-version"></p>';
   const [start, end] = ['<header class="topbar">', '</header>'].map((tag) => html.indexOf(tag));
   const topbar = html.slice(start, end);
-  assert.ok(start > 0 && end > start && topbar.includes('<h1>Hi75C Pro</h1>'), 'control: the top bar is found');
+  assert.ok(start > 0 && end > start && topbar.includes('<h1><span class="wordmark">LEOBOG</span> Hi75C Pro</h1>'), 'control: the top bar is found');
   assert.ok(topbar.includes(place), 'not in the top bar');
   const panels = html.split('role="tabpanel"').length - 1;
   assert.equal(panels, html.split('role="tab"').length - 1, 'control: a panel for each tab');
@@ -3179,7 +3181,7 @@ await check('page: the version is that of the latest status, on every tab and in
     return keyboard;
   };
   const shows = (page, version, place) => {
-    assert.equal(page.$('app-version').textContent, version && `bản ${version}`, place);
+    assert.equal(page.$('app-version').textContent, version && `${version} · Không chính thức`, place);
     assert.equal(page.$('app-version').hidden, false, place);
     for (const tab of tabs) assert.ok(!version || !page.$(`panel-${tab}`).textContent.includes(version), `${place}: also in ${tab}`);
   };
@@ -3234,13 +3236,80 @@ await check('version: no file of the page has a version number written in it', (
   for (const text of ['bản 0.6', "version: '0.6'", 'v0.6']) assert.match(text, VERSION, 'control');
   // The files copy-ui.sh puts in the app, by listing the folders, so that a new one is read too.
   const files = [['./', 'check.mjs'], ['../hi75c-pro/', 'check-data.mjs']].flatMap(([folder, left]) => {
-    const names = readdirSync(file(folder)).filter((name) => !name.startsWith('.'));
-    assert.ok(names.includes(left) && names.includes('index.html'), `control: ${folder} is listed`);
-    return names.filter((name) => name !== left).map((name) => folder + name);
+    return shippedFiles(file(folder), left).map((name) => folder + name);
   });
-  const found = files.flatMap((name) => read(name).split('\n').flatMap((text, i) => (VERSION.test(text) ? [`${name}:${i + 1}: ${text.trim().slice(0, 80)}`] : [])));
+  const found = files.flatMap((name) => read(name).replace(name.endsWith('/icons.js') ? /"d":"[^"]*"/g : /$^/, '').split('\n').flatMap((text, i) => (VERSION.test(text) ? [`${name}:${i + 1}: ${text.trim().slice(0, 80)}`] : [])));
   assert.deepEqual(found, []);
   return `${files.length} files`;
+});
+
+/* ---------- Icons ---------- */
+
+const { ICONS } = require('./icons.js');
+const PRO = file('../hi75c-pro/');
+
+await check('icons: every one that is named is in icons.js, and none is there for nothing', () => iconsInUse(file('./'), 'check.mjs', ICONS));
+
+await check('icons: the shortcuts page draws them the same way, and the same icon is the same drawing', () => {
+  if (!existsSync(PRO)) return 'cheat sheet not present, comparison skipped';
+  assert.equal(read('icon.js'), readFileSync(`${PRO}icon.js`, 'utf8'), 'the two copies of icon.js');
+  const theirs = require('../hi75c-pro/icons.js').ICONS;
+  const shared = Object.keys(theirs).filter((name) => Object.hasOwn(ICONS, name));
+  for (const name of shared) assert.deepEqual(theirs[name], ICONS[name], name);
+  const licenceOf = (text) => text.slice(0, text.indexOf('*/'));
+  const licence = licenceOf(read('icons.js'));
+  assert.equal(licence, licenceOf(readFileSync(`${PRO}icons.js`, 'utf8')));
+  for (const part of ['ISC License', 'Lucide Contributors', 'The MIT License (MIT)', 'Cole Bemis']) assert.ok(licence.includes(part), part);
+  return `${shared.length} shared of ${Object.keys(theirs).length}`;
+});
+
+await check('icons: no picture that is a character, in the pages, the texts of the driver and the guides', () => {
+  const swift = readdirSync(file(SOURCES), { recursive: true }).filter((name) => name.endsWith('.swift')).map((name) => file(SOURCES + name));
+  const guides = readdirSync(file('../hi75c-driver/Guides/')).map((name) => file(`../hi75c-driver/Guides/${name}`));
+  assert.ok(swift.length > 10 && guides.length > 1, 'control: the files are found');
+  const pages = [[file('./'), 'check.mjs'], [PRO, 'check-data.mjs']].flatMap(([folder, left]) => shippedFiles(folder, left).map((name) => folder + name));
+  return pictographs([...pages, ...swift, ...guides]);
+});
+
+await check('icons: a different one for each effect, one for each level of the battery and each state of the lighting over Bluetooth', () => {
+  const icons = FX.EFFECTS.map((e) => e.icon);
+  assert.deepEqual(icons.filter((name, i) => !name || icons.indexOf(name) !== i), [], 'none, or one that two effects share');
+  const level = (percent, isOnUSBPower = false) => App.batteryLevel({ percent, isOnUSBPower }).icon;
+  assert.deepEqual([100, 70, 69, 35, 34, 15, 14, 0].map((p) => level(p)), ['full', 'full', 'medium', 'medium', 'low', 'low', 'warning', 'warning'].map((l) => `battery-${l}`));
+  assert.deepEqual([level(0, true), level(100, true), level(101), level(255, true)], ['battery-charging', 'battery-charging', 'battery-warning', 'battery-warning']);
+  assert.deepEqual(Object.keys(App.AIR_LEVELS).sort(), Object.keys(App.AIR_STATES).sort());
+  // Written out again: which state is only told, which asks for something, and which stops writing.
+  assert.deepEqual(App.AIR_LEVELS, {
+    ready: 'info', none: 'attention', stale: 'attention', game_mode: 'attention', unsaved: 'attention', locked: 'stopped', held: 'stopped', review: 'stopped',
+  });
+  return `${icons.length} effects`;
+});
+
+await check('icons: the strip under the top bar is as loud as the state it tells, over both links', async () => {
+  const LEVELS = ['info', 'attention', 'stopped'];
+  const ICON_OF = { info: 'info', attention: 'triangle-alert', stopped: 'lock' };
+  const levelOn = (page) => {
+    const bar = page.$('wireless-bar');
+    const on = LEVELS.filter((level) => bar.classes.has(`is-${level}`));
+    assert.equal(on.length, 1, 'one at a time');
+    assert.equal(bar.firstElementChild.getAttribute('data-name'), ICON_OF[on[0]]);
+    assert.equal(bar.children.filter((el) => el.tag === 'svg').length, 1, 'one icon');
+    return on[0];
+  };
+  for (const [state, level] of Object.entries(App.AIR_LEVELS)) {
+    const inner = airKeyboard();
+    const keyboard = altered(inner, { wirelessState: (r) => ({ ...r, bluetoothLighting: { ...r.bluetoothLighting, isOn: true, state } }) });
+    const page = await openPage(keyboard);
+    assert.equal(page.$('wireless-what').textContent, App.AIR_STATES[state].vi, 'control: the state is told');
+    assert.equal(levelOn(page), level, state);
+  }
+  const off = await openPage(airKeyboard({ isOn: false }));
+  assert.equal(levelOn(off), 'info', 'a switch that is off');
+  const receiver = (change) => { const k = calibrated(); k.setConnected(false); k.setReceiver(true); return altered(k, { wirelessState: (r) => ({ ...r, ...change }) }); };
+  for (const [change, level] of [[{ isWriteOn: false, isWritable: false }, 'info'], [{ isWriteOn: true, isWritable: true }, 'info'], [{ isWriteOn: true, isWritable: false }, 'attention']]) {
+    assert.equal(levelOn(await openPage(receiver(change))), level, JSON.stringify(change));
+  }
+  return `${Object.keys(App.AIR_LEVELS).length + 4} states`;
 });
 
 /* ---------- Two languages ---------- */
@@ -4046,6 +4115,7 @@ await check('guides: every label they quote is one that the app, or macOS, reall
 await check('languages: every page above, in English, is English, and the same as before after the way back', () => {
   assert.deepEqual([...walk.problems].slice(0, 5), []);
   const accented = [...walk.said.vi].filter(hasVietnamese).length;
+  assert.ok(walk.controls.withIcon > 1000, `control: ${walk.controls.withIcon} controls with an icon were looked at`);
   assert.ok(walk.states.size > 450 && accented > 400, `control: ${walk.states.size} states, ${accented} Vietnamese texts`);
   // Every text of the table was on a page: a new one that no check reaches is named here.
   // No effect of today is without both; and a choice that was not saved is seen in the check of the switch.

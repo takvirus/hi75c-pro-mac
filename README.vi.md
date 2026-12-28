@@ -3,7 +3,7 @@
 **Ứng dụng macOS cho bàn phím cơ LEOBOG Hi75C Pro.** Đổi đèn, xem pin, xem bàn phím đang ở chế độ
 hệ điều hành nào và chỉnh cài đặt của bàn phím ngay trong một cửa sổ, không cần nhớ phím tắt Fn nào.
 
-![macOS 26](https://img.shields.io/badge/macOS-26-black) ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange) ![Phiên bản 0.15.0](https://img.shields.io/badge/phi%C3%AAn%20b%E1%BA%A3n-0.15.0-blue) ![Giấy phép MIT](https://img.shields.io/badge/gi%E1%BA%A5y%20ph%C3%A9p-MIT-green) ![Không chính thức](https://img.shields.io/badge/LEOBOG-kh%C3%B4ng%20ch%C3%ADnh%20th%E1%BB%A9c-lightgrey)
+![macOS 26](https://img.shields.io/badge/macOS-26-black) ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange) ![Phiên bản 0.15.1](https://img.shields.io/badge/phi%C3%AAn%20b%E1%BA%A3n-0.15.1-blue) ![Giấy phép MIT](https://img.shields.io/badge/gi%E1%BA%A5y%20ph%C3%A9p-MIT-green) ![Không chính thức](https://img.shields.io/badge/LEOBOG-kh%C3%B4ng%20ch%C3%ADnh%20th%E1%BB%A9c-lightgrey)
 
 [English](README.md) · **Tiếng Việt**
 
@@ -162,7 +162,6 @@ Nên biết trước khi sửa phần nói chuyện với bàn phím:
 - Mới đo trên một chiếc Hi75C Pro. Chiếc khác, bản firmware khác và các mẫu LEOBOG khác chưa được thử.
 - Chỉ chạy trên Apple Silicon với macOS 26. Ứng dụng ký tạm (ad hoc), chưa được Apple công chứng.
 - Đổi độ sáng và tốc độ qua Bluetooth đã làm và đã kiểm trong mô phỏng, nhưng chưa thử trên bàn phím.
-- Bước chào mừng của hướng dẫn cài đặt vẫn ghi Bluetooth là chỉ xem.
 - Hẹn giờ ngủ và núm xoay đọc lại đúng giá trị đã ghi; bàn phím có làm đúng theo đó không thì người
   dùng tự quan sát.
 
@@ -184,4 +183,5 @@ không được LEOBOG bảo trợ. Bạn tự chịu rủi ro khi dùng ứng d
 Phát hành theo [giấy phép MIT](LICENSE).
 
 Bản app do `make-app.sh` dựng ra có kèm một bản [libusb](https://libusb.info), thư viện theo giấy phép
-LGPL 2.1. Nếu bạn chuyển bản app đã dựng cho người khác, hãy kèm giấy phép của libusb.
+LGPL 2.1; giấy phép của nó nằm trong app. Bộ icon là [Lucide](https://lucide.dev) (ISC).
+Xem [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).

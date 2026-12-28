@@ -15,11 +15,14 @@ export const hasVietnamese = (text) => VIETNAMESE.test(text.normalize('NFC'));
 
 export const TABLE_FILE = 'strings.js';
 
-// The files of a folder that go into the app: all but its own check; see copy-ui.sh.
+// What a folder has for its makers only, beside its check; see copy-ui.sh.
+const TOOLS = 'tools';
+
+// The files of a folder that go into the app: all but its own check and its tools.
 export function shippedFiles(folder, check) {
   const names = readdirSync(folder).filter((name) => !name.startsWith('.'));
   for (const known of [check, 'index.html', TABLE_FILE, 'i18n.js']) assert.ok(names.includes(known), `control: ${known} is in the folder`);
-  return names.filter((name) => name !== check);
+  return names.filter((name) => ![check, TOOLS].includes(name));
 }
 
 /* Vietnamese only in the table: also not in comments, as there is no reason for it there. */
@@ -80,6 +83,64 @@ export function keysInUse(folder, check, table) {
   return `${calls} uses of ${asked.size} keys in ${sources.length} files`;
 }
 
+/* ---------- Icons ---------- */
+
+const ICON_FILES = ['icon.js', 'icons.js'];
+
+/* Every place of a page that names an icon: [{ name, where }]. A name is always a literal, in one of
+   the ways icon.js describes, so that this scan sees them all; anything else is refused here. */
+export function iconsNamed(folder, check) {
+  const named = [];
+  for (const file of shippedFiles(folder, check).filter((name) => /\.(js|html)$/.test(name) && !ICON_FILES.includes(name))) {
+    readFileSync(folder + file, 'utf8').split('\n').forEach((line, i) => {
+      const where = `${file}:${i + 1}`;
+      const add = (name) => named.push({ name, where });
+      for (const { index } of line.matchAll(/(?<![\w.$'-])icon\(/g)) {
+        const rest = line.slice(index + 'icon('.length);
+        const [, name, inTable] = rest.match(/^(?:'([\w-]+)'[,)]|([\w.[\]()]+)\.icon[,)])/) || [];
+        assert.ok(name || inTable, `${where}: an icon that is no literal: ${line.trim().slice(0, 90)}`);
+        if (name) add(name);
+      }
+      for (const { index } of line.matchAll(/(?<![\w.$'-])icon: |\bicon = /g)) {
+        const [, name] = line.slice(index).match(/^icon: '([\w-]+)'/) || [];
+        assert.ok(name, `${where}: an icon in a table that is no literal: ${line.trim().slice(0, 90)}`);
+        add(name);
+      }
+      for (const [, name] of line.matchAll(/data-icon="([^"]*)"/g)) add(name);
+    });
+  }
+  return named;
+}
+
+/* What is named is there, and what is there is named. */
+export function iconsInUse(folder, check, icons) {
+  const named = iconsNamed(folder, check);
+  assert.ok(named.length > 5, `control: the scan finds ${named.length} places`);
+  assert.deepEqual(named.filter(({ name }) => !Object.hasOwn(icons, name)).map(({ name, where }) => `${name} at ${where}`), [], 'named, but not in icons.js');
+  const names = new Set(named.map(({ name }) => name));
+  assert.deepEqual(Object.keys(icons).filter((name) => !names.has(name)), [], 'in icons.js, but nothing uses them');
+  for (const [name, shapes] of Object.entries(icons)) {
+    assert.ok(shapes.length > 0 && shapes.every(([tag, attributes]) => /^(path|circle|rect|line|polyline|polygon|ellipse)$/.test(tag) && !('key' in attributes)), `${name}: not shapes`);
+  }
+  return `${names.size} icons, ${named.length} places that name one`;
+}
+
+// Pictures that are characters: every system draws them its own way. Arrows and signs of keys are not among them.
+export const PICTOGRAPH = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+
+export function pictographs(files) {
+  assert.ok(PICTOGRAPH.test('\u{2713}') && PICTOGRAPH.test('\u{1F512}') && !PICTOGRAPH.test('\u{2191}\u{2318}\u{2325}'), 'control: the pattern');
+  assert.deepEqual(files.flatMap((file) => readFileSync(file, 'utf8').split('\n').flatMap((line, i) => (PICTOGRAPH.test(line) ? [`${file.split('/').slice(-2).join('/')}:${i + 1}: ${line.trim().slice(0, 80)}`] : []))), []);
+  return `${files.length} files`;
+}
+
+// Buttons, links and the like that show nothing but an icon and do not say what they are.
+const CONTROLS = ['button', 'a', 'summary', 'label'];
+function namelessControls(root) {
+  const controls = root.all().filter((el) => CONTROLS.includes(el.tag) && el.descendants().some((c) => c.tag === 'svg' && c.className.split(' ').includes('icon')));
+  return { count: controls.length, nameless: controls.filter((el) => el.textContent.trim() === '' && !(el.getAttribute('aria-label') || '').trim()) };
+}
+
 export function failsLoudly(T) {
   const [key] = Object.entries(T.TABLE).find(([, text]) => /\{\w+\}/.test(text.vi) && text.vi.match(/\{/g).length === 1);
   const name = T.TABLE[key].vi.match(/\{(\w+)\}/)[1];
@@ -121,6 +182,11 @@ export class FakeElement {
       }
       this.children.push(node instanceof FakeElement ? node : String(node));
     }
+  }
+  prepend(node) {
+    const rest = this.children.filter((c) => c !== node);
+    this.children = [];
+    this.append(node, ...rest);
   }
   replaceChildren(...nodes) {
     for (const child of this.children) if (child instanceof FakeElement) child.parentElement = null;
@@ -238,10 +304,12 @@ export function createWalk(alike) {
   const states = new Set();
   const said = { vi: new Set(), en: new Set() };
   const problems = new Set();
+  const controls = { withIcon: 0 }; // looked at, one page after the other
   return {
     states,
     said,
     problems,
+    controls,
     // switchTo(language) switches the page. ours: texts of the user, shown as they are.
     look(root, switchTo, language, ours = []) {
       const other = language === 'vi' ? 'en' : 'vi';
@@ -250,6 +318,9 @@ export function createWalk(alike) {
       const there = textsOf(root);
       switchTo(language);
       const back = textsOf(root);
+      const { count, nameless } = namelessControls(root);
+      controls.withIcon += count;
+      for (const el of nameless) problems.add(`nothing but an icon, and no aria-label: ${el.tag} #${el.id} .${el.className}`);
       if (JSON.stringify(before) !== JSON.stringify(back)) {
         const i = back.findIndex((text, n) => JSON.stringify(text) !== JSON.stringify(before[n]));
         problems.add(`not the same after a switch and back: ${JSON.stringify(before[i])} became ${JSON.stringify(back[i])}`);

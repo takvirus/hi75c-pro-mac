@@ -1,6 +1,6 @@
 #!/bin/bash
-# Packs dist/Hi75C Pro.app into dist/Hi75C-Pro-<version>.dmg, with a link to /Applications and the
-# guides of the folder Guides. Safe to run again: the image is made in a scratch folder, mounted
+# Packs dist/Hi75C Pro.app into dist/Hi75C-Pro-<version>.dmg, with a link to /Applications, the
+# guides of the folder Guides and the notices of the libraries and icons used. Safe to run again: the image is made in a scratch folder, mounted
 # read-only and compared, and only then put into dist. Never runs or installs the app.
 set -euo pipefail
 trap 'echo "error: make-dmg.sh stopped at line $LINENO" >&2' ERR
@@ -9,6 +9,7 @@ package="$(cd "$(dirname "$0")/.." && pwd)"
 dist="$(cd "$package/.." && pwd)/dist"
 name="Hi75C Pro"
 app="$dist/$name.app"
+notices="THIRD-PARTY-NOTICES.md"
 
 fail() { echo "error: $*" >&2; exit 1; }
 
@@ -42,6 +43,7 @@ for guide in "$package"/Guides/*.txt; do
     guides=$((guides + 1))
 done
 [[ $guides -eq 2 ]] || fail "expected two guides, found $guides"
+cp "$package/../$notices" "$stage/$notices"
 
 echo "== Making the image"
 hdiutil create -quiet -volname "$name $version" -srcfolder "$stage" -fs APFS -format UDZO "$work/image.dmg"
@@ -50,7 +52,7 @@ echo "== Checking the image"
 hdiutil verify -quiet "$work/image.dmg" || fail "the image is damaged"
 hdiutil attach -quiet -readonly -nobrowse -noautoopen -mountpoint "$mount" "$work/image.dmg"
 found="$(cd "$mount" && find . -mindepth 1 -maxdepth 1 ! -name '.*' | wc -l | tr -d ' ')"
-[[ "$found" == 4 ]] || fail "expected 4 things in the image, found $found"
+[[ "$found" == 5 ]] || fail "expected 5 things in the image, found $found"
 [[ "$(readlink "$mount/Applications")" == /Applications ]] || fail "the link to /Applications is wrong"
 codesign --verify --deep --strict "$mount/$name.app" || fail "the signature does not hold in the image"
 diff -r "$app" "$mount/$name.app" || fail "the app in the image is not the one in dist"
@@ -58,6 +60,7 @@ for guide in "$stage"/*.txt; do
     cmp "$guide" "$mount/$(basename "$guide")" || fail "a guide differs"
     grep -q "$version" "$mount/$(basename "$guide")" || fail "a guide does not say $version"
 done
+cmp "$package/../$notices" "$mount/$notices" || fail "the notices differ"
 if touch "$mount/x" 2>/dev/null; then fail "the image can be written to"; fi
 hdiutil detach "$mount" -quiet
 
