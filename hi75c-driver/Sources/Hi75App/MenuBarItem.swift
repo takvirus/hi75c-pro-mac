@@ -27,8 +27,12 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
         update()
     }
 
-    /// The item goes at once.
-    func takeAway() { NSStatusBar.system.removeStatusItem(item) }
+    /// The item goes at once, and a menu that is open with it.
+    func takeAway() {
+        isOpen = false
+        desk.menuClosed()
+        NSStatusBar.system.removeStatusItem(item)
+    }
 
     var hasWindow: Bool {
         get { desk.hasWindow }

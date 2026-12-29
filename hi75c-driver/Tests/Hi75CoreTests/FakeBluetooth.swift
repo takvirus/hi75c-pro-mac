@@ -41,6 +41,7 @@ final class FakeBluetooth: WirelessLink, KeyActivity, @unchecked Sendable {
     }
 
     var time: TimeInterval = 1000
+    var percent: UInt8 = 100
     /// What the clock on the wall is ahead of `time`: that one stands still while the Mac sleeps.
     var slept: TimeInterval = 0
     /// The settings; the byte that tells the link is put in with each answer.
@@ -150,7 +151,7 @@ final class FakeBluetooth: WirelessLink, KeyActivity, @unchecked Sendable {
     private func answer(_ read: WirelessRead) {
         requests.append((read, time))
         guard !isSilent else { return }
-        guard read == .config else { return post(WirelessFixture.battery(), after: 0.015) }
+        guard read == .config else { return post(WirelessFixture.battery(percent), after: 0.015) }
         var packets = Array(0..<10)
         if place == .bluetooth {
             bluetoothReads += 1

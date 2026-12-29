@@ -4643,7 +4643,7 @@ await check('app: the page says that it is busy while a choice waits, a dialog a
     assert.equal(inner.isPageBusy(), false, `${link} ${writer}: what is being written is the app's to know`);
     page.$(ids[1]).click();
     await settled();
-    assert.equal(inner.isPageBusy(), true, `${link} ${writer}: one waits`);
+    assert.deepEqual([inner.isPageBusy(), inner.hasPageChoices()], [true, true], `${link} ${writer}: one waits`);
     log.length = 0;
     held.shift()();
     await settled();
@@ -4660,15 +4660,68 @@ await check('app: the page says that it is busy while a choice waits, a dialog a
   await toBackups(page);
   for (const [opener, closer] of [['restore-mock-1', 'restore-cancel'], ['restore-colours', 'colours-cancel']]) {
     await page.click(opener);
-    assert.equal(keyboard.isPageBusy(), true, opener);
+    assert.deepEqual([keyboard.isPageBusy(), keyboard.hasPageChoices()], [true, false], `${opener}: busy, but nothing was chosen`);
     await page.click(closer);
     await settled();
     assert.equal(keyboard.isPageBusy(), false, closer);
     ways += 1;
   }
   await page.click('remeasure');
-  assert.equal(keyboard.isPageBusy(), true, 'the calibration');
+  assert.deepEqual([keyboard.isPageBusy(), keyboard.hasPageChoices()], [true, false], 'the calibration');
   return `${ways + 1} ways`;
+});
+
+await check('app: what the app could not be told about the page is told again, both ways', async () => {
+  const inner = calibrated(2);
+  let isDeaf = false, asked = 0;
+  const spy = { ...inner, handle: (method, params) => {
+    if (method === 'pageBusy') { asked += 1; if (isDeaf) throw Object.assign(new Error('x'), { code: 'closing' }); }
+    return inner.handle(method, params);
+  } };
+  const page = await openPage(spy);
+  await toBackups(page);
+  for (const [button, isBusy] of [['restore-mock-1', true], ['restore-cancel', false]]) {
+    isDeaf = true;
+    const before = asked;
+    await page.click(button);
+    await settled();
+    assert.ok(asked > before && asked < before + 20, `${button}: tried, and not over and over (${asked - before})`);
+    assert.equal(inner.isPageBusy(), !isBusy, 'control: it did not hear');
+    isDeaf = false;
+    await page.poll();
+    await settled();
+    assert.equal(inner.isPageBusy(), isBusy, button);
+  }
+});
+
+await check('app: a restore waits its turn behind a write of the page itself, and is refused only while the menu writes', async () => {
+  const inner = calibrated(2), held = [], log = [];
+  let isHeld = false;
+  const page = await openPage(inner, { hold: (method) => {
+    log.push(method);
+    return isHeld && method === 'setLighting' ? new Promise((resolve) => { held.push(resolve); }) : null;
+  } });
+  await page.poll();
+  isHeld = true;
+  page.$('effectId-7').click();
+  await settled();
+  assert.equal(held.length, 1, 'control: it is being written');
+  await toBackups(page);
+  await page.click('restore-mock-1');
+  page.$('restore-confirm').click();
+  await settled();
+  assert.equal(log.filter((method) => method === 'restoreBackup').length, 1, 'handed over at once');
+  held.shift()();
+  await settled();
+  await settled();
+  assert.equal(page.$('restore-dialog').open, false);
+  await page.click('restore-mock-1');
+  page.window.hi75Event({ type: 'writing', isOn: true });
+  page.$('restore-confirm').click();
+  await settled();
+  assert.equal(log.filter((method) => method === 'restoreBackup').length, 1, 'not over what the menu writes');
+  assert.equal(page.$('restore-dialog').open, true);
+  assert.notEqual(page.$('restore-error').textContent, '');
 });
 
 /* Last, as it is about every page opened above. */

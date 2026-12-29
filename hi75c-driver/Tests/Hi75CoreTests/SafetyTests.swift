@@ -356,11 +356,7 @@ final class SafetyTests: XCTestCase {
         let transport = try lines(containing: "init(").filter { $0.hasPrefix("Hi75USB/LibUSBTransport.swift") }
         XCTAssertEqual(transport, ["Hi75USB/LibUSBTransport.swift: init() throws {"], "must not be public")
         XCTAssertEqual(try lines(containing: "SystemKeyboard."), [
-            "Hi75App/AppDelegate.swift: switch InstanceLock.acquire(in: SystemKeyboard.supportDirectory, build: build?.text ?? \"\") {",
-            // When another build had it, and has ended.
-            "Hi75App/AppDelegate.swift: if case .acquired(let lock) = InstanceLock.acquire(in: SystemKeyboard.supportDirectory, build: build?.text ?? \"\") {",
-            // Taken back when the app could not be reopened.
-            "Hi75App/AppDelegate.swift: if case .acquired(let lock) = InstanceLock.acquire(in: SystemKeyboard.supportDirectory, build: build?.text ?? \"\") { instanceLock = lock }",
+            "Hi75App/AppDelegate.swift: InstanceLock.acquire(in: SystemKeyboard.supportDirectory, build: build?.text ?? \"\") { id in",
             "Hi75App/KeyboardSide.swift: controller: SystemKeyboard.controller(isCheck: false), access: .full, wireless: wireless, language: language, setup: setup,",
             "Hi75App/KeyboardSide.swift: controller: SystemKeyboard.controller(isCheck: true), access: .readOnly, wireless: nil, language: language, setup: setup,",
             "Hi75App/WirelessSystem.swift: let folder = SystemKeyboard.supportDirectory",
@@ -609,6 +605,14 @@ final class SafetyTests: XCTestCase {
             "Hi75AppSupport/MenuDesk.swift: guard method == AppMethod.bluetoothLighting.rawValue,",
             "Hi75AppSupport/MenuModel.swift: method: Controller.lightingMethod, effectID: state.effectId, shownEffect: state.effectId,",
         ])
+        XCTAssertEqual(try matching(#"\bAppMethod\b|\w\)\.rawValue"#).filter { !$0.hasPrefix("Hi75AppSupport/BridgeService.swift") }, [
+            "Hi75AppSupport/BluetoothDesk.swift: try remember { $0.running = BluetoothOrder(experiment).rawValue }",
+            "Hi75AppSupport/MenuDesk.swift: guard method == AppMethod.bluetoothLighting.rawValue,",
+            "Hi75AppSupport/MenuModel.swift: method: (isBluetooth ? AppMethod.bluetoothLighting : .receiverLighting).rawValue, effectID: config.effectId, shownEffect: shown,",
+        ])
+        // All that the menu can ask for, put together from those lines.
+        let written = try own.flatMap { try matches(#"[ (]\.(\w+)\)\.rawValue"#, in: app[$0]!) + matches(#"\bAppMethod\.(\w+)"#, in: app[$0]!) }
+        XCTAssertEqual(Set(asked + written + [Controller.lightingMethod]), ["status", "readState", "setLighting", "receiverLighting", "bluetoothLighting"])
         // And with the second: a request is made in two places, both for a line of the menu, however it is spelled.
         XCTAssertEqual(try matching(#"LightingRequest"#), [
             "Hi75AppSupport/MenuDesk.swift: public func pick(_ request: LightingRequest) {",
@@ -616,10 +620,18 @@ final class SafetyTests: XCTestCase {
             "Hi75AppSupport/MenuModel.swift: case change(LightingRequest)",
             "Hi75AppSupport/MenuModel.swift: func offers(_ request: LightingRequest) -> Bool {",
         ])
-        XCTAssertEqual(try matching(#"init\(method:"#), [
+        XCTAssertEqual(try matching(#"\b(init|Self)\(method:"#), [
             "Hi75AppSupport/MenuModel.swift: action: id == controls.effectID || controls.missing.contains(id) ? .none : .change(.init(method: controls.method, params: [\"effectId\": id])))",
             "Hi75AppSupport/MenuModel.swift: action: level == current ? .none : .change(.init(method: controls.method, params: [\"effectId\": effect, \"brightness\": level])))",
         ])
+        XCTAssertEqual(try block("Hi75AppSupport/MenuModel.swift", "public struct LightingRequest: Equatable, Sendable {"), [
+            "let method: String", "let params: [String: Int]", "var message: [String: Any] { [\"method\": method, \"params\": params] }",
+        ], "no request that is there already")
+        XCTAssertEqual(try block("Hi75AppSupport/MenuDesk.swift", "protocol MenuService: AnyObject, Sendable {"), [
+            "func accept(_ messageBody: Any, from caller: WriteNews.Caller, completion: @escaping @Sendable (BridgeService.Reply) -> Void)",
+            "func menuWireless() -> (state: WirelessStateReply, age: TimeInterval?)", "func menuOpened(isAgain: Bool, completion: @escaping @Sendable () -> Void)",
+            "func menuClosed()", "func menuObstacle() -> MenuObstacle?",
+        ], "all that it has of the service")
         XCTAssertEqual(try matching(#"\.pick\("#), ["Hi75App/MenuBarItem.swift: case .change(let request): desk.pick(request)"])
         // Every file of the app that knows anything a write is made of, and what. A new file, and a new word in
         // an old one, is not in this list. The menu's own three are not in it at all.
@@ -653,6 +665,26 @@ final class SafetyTests: XCTestCase {
         })
     }
 
+    /// The lines of a type, from the one that opens it to its end.
+    private func block(_ path: String, _ head: String) throws -> [String] {
+        let text = code(try XCTUnwrap(sources()[path])), start = try XCTUnwrap(text.range(of: head + "\n"), head)
+        return text[start.upperBound...].components(separatedBy: "\n}")[0].components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    /// One place for what the pages keep, for everybody and always: a second one, or one that depends on
+    /// something, is another line here. The other two are for a check, which is to leave nothing.
+    func testThePagesKeepTheirDataInOnePlace() throws {
+        XCTAssertEqual(try matching(#"[wW]ebsiteDataStore|\bownStore"#), [
+            "Hi75App/WebWindow.swift: private static let ownStore = UUID(uuidString: \"7C1B0F52-93C4-4B7A-9A5E-2D6A7C75C075\")!",
+            "Hi75App/WebWindow.swift: configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: Self.ownStore)",
+            "Hi75App/WebWindow.swift: configuration.websiteDataStore = .nonPersistent()",
+            "Hi75App/WebWindow.swift: configuration.websiteDataStore.proxyConfigurations = [",
+        ])
+        let window = code(try XCTUnwrap(sources()["Hi75App/WebWindow.swift"]))
+        XCTAssertTrue(window.contains("        let configuration = WKWebViewConfiguration()\n        configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: Self.ownStore)\n        configuration.setURLSchemeHandler("), "under no condition")
+        XCTAssertEqual(window.components(separatedBy: "if let smoke {")[1].components(separatedBy: "\n        }\n")[0].components(separatedBy: "ebsiteDataStore").count - 1, 2)
+    }
+
     /// `path: line` of the code that a pattern is found in, without comments.
     private func matching(_ pattern: String) throws -> [String] {
         try sources().sorted { $0.key < $1.key }.flatMap { path, text in
@@ -668,16 +700,21 @@ final class SafetyTests: XCTestCase {
 
     /// No notification, and nothing that goes off by itself but what is listed.
     func testNothingComesUpOrGoesOffByItself() throws {
-        let banned = #"UNUserNotification|UserNotifications|\bTimer\b|NSUserNotification"#
+        let banned = #"UNUserNotification|UserNotifications|\bTimer\b|NSUserNotification|afterDelay:|RunLoop\.(main|current)|CFRunLoop(Timer|AddTimer)|\.schedule\(after"#
         XCTAssertEqual(try matching(banned), [])
-        for planted in ["import UserNotifications", "UNUserNotificationCenter.current()", "Timer.scheduledTimer(withTimeInterval: 1", "let t: Timer?"] {
+        for planted in ["import UserNotifications", "UNUserNotificationCenter.current()", "Timer.scheduledTimer(withTimeInterval: 1", "let t: Timer?", "perform(#selector(x), with: nil, afterDelay: 30)", "RunLoop.main.add(t, forMode: .common)", "RunLoop.current.perform { }", "CFRunLoopAddTimer(a, b, c)", "queue.schedule(after: x) { }"] {
             XCTAssertNotNil(code(planted).range(of: banned, options: .regularExpression), "control: \(planted)")
         }
+        XCTAssertEqual(try matching(#"\bTask\b.*\.sleep|\bsleep\((until|nanoseconds)|Clock\(\)"#), [
+            "Hi75App/HIDProbe.swift: try? await Task.sleep(for: .seconds(options.listenSeconds))",
+            "Hi75App/HIDProbe.swift: try? await Task.sleep(for: .seconds(read.replySeconds))",
+            "Hi75App/SmokeRunner.swift: private func pause(_ seconds: TimeInterval) async { try? await Task.sleep(for: .seconds(seconds)) }",
+        ], "the two checks, and nothing of the app that runs")
         XCTAssertEqual(try matching(#"asyncAfter|makeTimerSource|asyncRepeating"#), [
             "Hi75App/AppDelegate.swift: DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { exit(0) }",
             "Hi75App/AppDelegate.swift: DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [self] in takeOver(from: processID, until: deadline) }",
             "Hi75App/HIDProbe.swift: DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(limit)) { [recorder] in",
-            // An open menu asks again.
+            // An open menu says that it is old; see `testAnOpenMenuGrowsOld`.
             "Hi75App/MenuBarItem.swift: service: service, later: { seconds, work in DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { work() } },",
             "Hi75App/SmokeRunner.swift: DispatchQueue.main.asyncAfter(deadline: .now() + Self.totalLimit) { [self] in",
             "Hi75App/WebWindow.swift: DispatchQueue.main.asyncAfter(deadline: .now() + Self.longestWait) { end(false) }",
@@ -686,36 +723,74 @@ final class SafetyTests: XCTestCase {
         ])
     }
 
+    private struct Member { let name: String; let isPrivate: Bool; var text: String }
+
+    /// The declarations in the body of a type: each begins at four spaces, and what follows deeper belongs to
+    /// it. An attribute on a line of its own belongs to the next one.
+    private func members(of body: String) -> [Member] {
+        let body = body.replacingOccurrences(of: #"(?m)^    (@\w+(\([^)]*\))?)[ ]*\n[ ]+"#, with: "    $1 ", options: .regularExpression)
+        return body.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.reduce(into: []) { found, line in
+            guard line.range(of: #"^    [^ })]"#, options: .regularExpression) != nil else {
+                if !found.isEmpty { found[found.count - 1].text += "\n" + line }
+                return
+            }
+            let name = (try? matches(#"\b(?:func|var|let|enum|typealias|struct|class|case|subscript|actor)\s+(\w+)"#, in: line).first) ?? (line.contains("init(") ? "init" : line)
+            found.append(Member(name: name, isPrivate: line.range(of: #"^    ((@\w+|nonisolated)(\([^)]*\))? )*private "#, options: .regularExpression) != nil, text: line))
+        }
+    }
+
+    /// The names of those from which a request can be run, by way of however many others.
+    private func reaching(_ members: [Member]) -> Set<String> {
+        let ways = #"\brun\w*\(|BridgeRequest|\bwrite\(|OverBluetooth\(|perform\(|controller\.|\.handle\("#
+        func has(_ text: String, _ pattern: String) -> Bool { text.range(of: pattern, options: .regularExpression) != nil }
+        // What stands in quotes calls nothing, and a type of its own has no service to run anything on.
+        let members = members.filter { !has($0.text, #"^    ((private|public) )*(struct|enum|typealias) "#) }
+            .map { Member(name: $0.name, isPrivate: $0.isPrivate, text: $0.text.replacingOccurrences(of: #""[^"\n]*""#, with: "", options: .regularExpression)) }
+        var found = Set(members.filter { has($0.text, ways) }.map(\.name))
+        while true {
+            let more = members.filter { member in !found.contains(member.name) && found.contains { has(member.text, #"(?<![.\w])(self\??\.|Self\.)?\#($0)\b(?!:)"#) } }.map(\.name)
+            if more.isEmpty { return found }
+            found.formUnion(more)
+        }
+    }
+
     /// Everything of `BridgeService` that somebody else can call. `accept` is the one that runs a request; the
     /// others have a reason to be here, and no way to `run` or to a request.
     func testTheEntrancesOfTheService() throws {
         let source = code(try XCTUnwrap(sources()["Hi75AppSupport/BridgeService.swift"]))
         let start = try XCTUnwrap(source.range(of: "public final class BridgeService: Sendable {\n"))
         let body = String(source[start.upperBound...].components(separatedBy: "\n}\n")[0])
-        // A declaration begins at four spaces, and what follows deeper belongs to it.
-        var members: [(head: String, text: String)] = []
-        for line in body.components(separatedBy: "\n") where !line.trimmingCharacters(in: .whitespaces).isEmpty {
-            let isHead = line.hasPrefix("    ") && !line.hasPrefix("     ") && !line.hasPrefix("    }") && !line.hasPrefix("    )") && !line.hasPrefix("    @")
-            if isHead { members.append((line.trimmingCharacters(in: .whitespaces), line)) } else if !members.isEmpty { members[members.count - 1].text += "\n" + line }
-        }
-        let open = members.filter { !$0.head.contains("private ") }
-        func name(_ head: String) -> String { (try? matches(#"\b(?:func|var|let|enum|typealias|struct|class|case)\s+(\w+)"#, in: head).first) ?? (head.contains("init(") ? "init" : head) }
+        let members = members(of: body)
+        let reaching = reaching(members)
+        let open = members.filter { !$0.isPrivate }
         let reasons = [
             "Reply": "a type", "Access": "a type; what a check may ask for",
             "init": "takes its parts and calls none",
             "submit": "the page, checked for being the page",
             "accept": "runs a request",
             "menuObstacle": "looks at three flags", "isWriting": "looks at a count",
-            "pageIsGone": "clears the flag that the page is busy",
+            "isBusy": "looks at the same and at what the page said", "pageIsGone": "forgets what the page said", "observePage": "who is told when the page says something",
             "observeWrites": "who is told of a write",
             "menuWireless": "what was read last", "menuOpened": "may set off a read, by the rules of all reads", "menuClosed": "takes that back",
             "close": "ends it",
         ]
-        XCTAssertEqual(open.map { name($0.head) }.sorted(), reasons.keys.sorted())
+        XCTAssertEqual(open.map(\.name).sorted(), reasons.keys.sorted())
         XCTAssertGreaterThan(members.count, 30, "control: the private ones are walked, too")
-        let ways = #"\brun\w*\(|BridgeRequest|\bwrite\(|OverBluetooth\(|perform\(|controller\.|\.handle\("#
-        XCTAssertEqual(open.filter { $0.text.range(of: ways, options: .regularExpression) != nil }.map { name($0.head) }, ["accept"], "control: that one does")
-        XCTAssertEqual(open.filter { $0.text.contains("accept(") }.map { name($0.head) }, ["submit", "accept"])
+        XCTAssertEqual(open.filter { reaching.contains($0.name) }.map(\.name), ["submit", "accept"], "control: those two do")
+        // The same with a way that is hidden behind two private ones, and with an attribute before it.
+        let planted = """
+                @objc public func peek() { one() }
+                private func one() { two() }
+                @inline(never)
+                private func two() {
+                    run(x)
+                }
+                public func other() -> Bool { false }
+
+            """
+        let more = self.members(of: planted + body)
+        XCTAssertEqual(more.filter { !$0.isPrivate }.map(\.name).filter(self.reaching(more).contains), ["peek", "submit", "accept"])
+        XCTAssertEqual(more.filter { !$0.isPrivate }.count, open.count + 2)
         XCTAssertEqual(open.flatMap { (try? matches(#"wireless\??\.(\w+)"#, in: $0.text)) ?? [] }.sorted(), ["menuClosed", "menuOpened", "menuSnapshot", "stop", "whenNothingIsWritten"])
         // Nor is there more of it anywhere else.
         XCTAssertEqual(try matching(#"extension BridgeService\b"#), ["Hi75AppSupport/MenuDesk.swift: extension BridgeService: MenuService {}"])
@@ -946,8 +1021,7 @@ final class SafetyTests: XCTestCase {
         ])
         XCTAssertEqual(try lines(containing: "reopen()"), [
             // A window was asked for and the app on the disk is another one; at once, or after the write.
-            "Hi75App/AppDelegate.swift: if keyboard?.service.isWriting == true { isNewStartDue = true } else { reopen() }",
-            "Hi75App/AppDelegate.swift: reopen()",
+            "Hi75App/AppDelegate.swift: if !isNewStartDue { reopen() }",
             "Hi75App/AppDelegate.swift: private func reopen() {",
             "Hi75AppSupport/BridgeService.swift: reopen()",
         ])

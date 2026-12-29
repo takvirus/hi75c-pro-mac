@@ -4,8 +4,8 @@ import Foundation
 public final class InstanceLock {
     public enum Outcome {
         case acquired(InstanceLock)
-        /// By the process with this id, which is this build of the app. Nil when it did not say, as versions
-        /// before 0.16 do not.
+        /// By the process with this id, which is this build of the app. Nil when it did not say. Versions
+        /// before 0.16 write nothing, and what an earlier process has left in the file is not theirs.
         case heldByAnother(processID: Int32?, build: String?)
         /// The lock file cannot be used. No reason to keep the app from starting: the device has
         /// a lock of its own.
@@ -18,14 +18,14 @@ public final class InstanceLock {
 
     deinit { close(descriptor) }
 
-    /// `build`: see `BuildIdentity.text`.
-    public static func acquire(in directory: URL, build: String = "") -> Outcome {
+    /// `build`: see `BuildIdentity.text`. `isApp`: whether another process of this app has that id now.
+    public static func acquire(in directory: URL, build: String, isApp: (Int32) -> Bool) -> Outcome {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let descriptor = open(directory.appendingPathComponent("app.lock").path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { return .unavailable }
         guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
             let isHeld = errno == EWOULDBLOCK
-            let holder: (id: Int32?, build: String?) = isHeld ? says(descriptor) : (nil, nil)
+            let holder: (id: Int32?, build: String?) = isHeld ? says(descriptor, isApp) : (nil, nil)
             close(descriptor)
             return isHeld ? .heldByAnother(processID: holder.id, build: holder.build) : .unavailable
         }
@@ -39,11 +39,12 @@ public final class InstanceLock {
     private static let idLength = 16
     private static let buildLength = 80
 
-    private static func says(_ descriptor: Int32) -> (id: Int32?, build: String?) {
+    private static func says(_ descriptor: Int32, _ isApp: (Int32) -> Bool) -> (id: Int32?, build: String?) {
         var bytes = [UInt8](repeating: 0, count: idLength + buildLength)
         let count = max(0, pread(descriptor, &bytes, bytes.count, 0))
         func text(_ part: ArraySlice<UInt8>) -> String { String(decoding: part, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }
         let build = text(bytes[..<count].dropFirst(idLength))
-        return (Int32(text(bytes[..<count].prefix(idLength))).flatMap { $0 > 0 ? $0 : nil }, build.isEmpty ? nil : build)
+        guard let id = Int32(text(bytes[..<count].prefix(idLength))), id > 0, isApp(id) else { return (nil, nil) }
+        return (id, build.isEmpty ? nil : build)
     }
 }

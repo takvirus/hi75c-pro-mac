@@ -109,7 +109,8 @@ enum AppMethod: String, CaseIterable {
     /// nothing of the keyboard.
     case appState, appSetMenuBar, appSetOpenAtLogin
     /// The page has choices it has not sent yet, or is in the middle of something with the keyboard; or no
-    /// longer. Changes nothing but what the menu of the item in the menu bar may do.
+    /// longer. Changes nothing but what the menu of the item in the menu bar may do, and when the app may end
+    /// or start anew by itself.
     case pageBusy
 }
 
@@ -188,7 +189,10 @@ public final class BridgeService: Sendable {
     private let lock = NSLock()
     /// Touched only under `lock`.
     nonisolated(unsafe) private var writes: [WriteNews.Caller: Int] = [:]
-    nonisolated(unsafe) private var isPageBusy = false
+    nonisolated(unsafe) private var page = PageReport()
+    /// The item is on its way out, and nothing is begun in its menu any more.
+    nonisolated(unsafe) private var isItemLeaving = false
+    nonisolated(unsafe) private var onPage: (@Sendable () -> Void)?
     nonisolated(unsafe) private var onWrite: (@Sendable (WriteNews) -> Void)?
 
     /// `openSettings` shows the page of System Settings where the permission is given. `reopen` quits
@@ -251,7 +255,7 @@ public final class BridgeService: Sendable {
 
     /// Only under `lock`.
     private func obstacle(_ isSetUp: Bool) -> MenuObstacle? {
-        writes.values.contains { $0 > 0 } ? .writing : isPageBusy ? .pageBusy : isSetUp ? nil : .setup
+        isItemLeaving || writes.values.contains { $0 > 0 } ? .writing : page.isOn ? .pageBusy : isSetUp ? nil : .setup
     }
 
     /// What the menu shows. `accept` looks again.
@@ -263,14 +267,25 @@ public final class BridgeService: Sendable {
     /// Whether anything is being written, or waits for its turn.
     public var isWriting: Bool { lock.withLock { writes.values.contains { $0 > 0 } } }
 
+    /// The same, or the page is in the middle of something. Then the app does not start anew by itself.
+    public var isBusy: Bool { lock.withLock { page.isOn || writes.values.contains { $0 > 0 } } }
+
     /// The page is no longer there, or begins anew, and with it goes what it was busy with. Returns whether
-    /// it was.
+    /// something was chosen on it that it had not sent.
     @discardableResult
-    public func pageIsGone() -> Bool {
-        lock.withLock {
-            defer { isPageBusy = false }
-            return isPageBusy
+    public func pageIsGone() -> Bool { report(PageReport()).hasChoices }
+
+    /// `onPage` is called when the page has begun something or is done with it, on whichever thread that is.
+    public func observePage(_ onPage: (@Sendable () -> Void)?) { lock.withLock { self.onPage = onPage } }
+
+    /// Returns what was reported before.
+    private func report(_ new: PageReport) -> PageReport {
+        let (old, onPage) = lock.withLock {
+            defer { page = new }
+            return (page, self.onPage)
         }
+        if old != new { onPage?() }
+        return old
     }
 
     /// `onWrite` is called for every write that is accepted and for its end, on whichever thread that is.
@@ -282,7 +297,7 @@ public final class BridgeService: Sendable {
     }
 
     /// For the menu, which sends nothing itself.
-    func menuWireless() -> (state: WirelessStateReply, isFresh: Bool) { wireless?.menuSnapshot() ?? (.off, false) }
+    func menuWireless() -> (state: WirelessStateReply, age: TimeInterval?) { wireless?.menuSnapshot() ?? (.off, nil) }
     func menuOpened(isAgain: Bool, completion: @escaping @Sendable () -> Void) {
         guard let wireless else { return completion() }
         wireless.menuOpened(isAgain: isAgain, completion: completion)
@@ -383,6 +398,27 @@ public final class BridgeService: Sendable {
         }
     }
 
+    /// What the page is in the middle of. `hasChoices`: something was chosen and is not sent yet, which is lost
+    /// with the page. An open dialog and the calibration are nothing of the kind.
+    private struct PageReport: Decodable, Equatable {
+        var isOn = false
+        var hasChoices = false
+
+        static func of(_ request: BridgeRequest) -> PageReport? {
+            request.keys == ["isOn", "hasChoices"] ? try? JSONDecoder().decode(PageReport.self, from: request.paramsJSON) : nil
+        }
+    }
+
+    /// Whether the item may go, which is where a change made in its menu is followed. Decided together with
+    /// what `admit` lets in, so that no change begins in the menu between the look and the switch.
+    private func letItemGo() -> Bool {
+        lock.withLock {
+            guard !writes.values.contains(where: { $0 > 0 }) else { return false }
+            isItemLeaving = true
+            return true
+        }
+    }
+
     private func runForApp(_ method: AppMethod, _ request: BridgeRequest, completion: @escaping @Sendable (Reply) -> Void) {
         let choice = SwitchChoice.of(request)
         guard method == .appState ? request.hasNoParams : choice != nil else {
@@ -391,8 +427,8 @@ public final class BridgeService: Sendable {
         }
         appQueue.async { [self] in
             do {
-                // The item is where a change made in the menu is followed.
-                if method == .appSetMenuBar, choice?.isOn == false, isWriting { throw BridgeFailure.writeUnderWay }
+                if method == .appSetMenuBar, choice?.isOn == false, !letItemGo() { throw BridgeFailure.writeUnderWay }
+                defer { lock.withLock { isItemLeaving = false } }
                 if let choice { method == .appSetMenuBar ? try menuBar.setKeepInMenuBar(choice.isOn) : try menuBar.setOpenAtLogin(choice.isOn) }
                 completion(Self.success(menuBar.state()))
             } catch { completion(.failure(BridgeFailure(error))) }
@@ -419,8 +455,8 @@ public final class BridgeService: Sendable {
         if method == .setLanguage { return setLanguage(request) }
         if method == .saveSetup { return saveSetup(request) }
         if method == .pageBusy {
-            guard let choice = SwitchChoice.of(request) else { return .failure(BridgeFailure(Hi75Error.invalidParams(AppStrings.needsSwitch))) }
-            lock.withLock { isPageBusy = choice.isOn }
+            guard let new = PageReport.of(request) else { return .failure(BridgeFailure(Hi75Error.invalidParams(AppStrings.needsPageBusy))) }
+            _ = report(new)
             return Self.success([String: String]())
         }
         if [.labSetShown, .labSetWrites, .labSetBluetoothWrites, .labSetBluetoothLighting].contains(method) { return setWrites(method, request) }

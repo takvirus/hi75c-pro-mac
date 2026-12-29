@@ -93,13 +93,13 @@ final class AppSupportTests: XCTestCase {
 
     func testOnlyOneInstanceHoldsTheLock() throws {
         let folder = try TemporaryFolder()
-        var first: InstanceLock.Outcome? = InstanceLock.acquire(in: folder.url)
+        var first: InstanceLock.Outcome? = InstanceLock.acquire(in: folder.url, build: "", isApp: { _ in true })
         guard case .acquired = first else { return XCTFail("first: \(first!)") }
-        guard case .heldByAnother = InstanceLock.acquire(in: folder.url) else { return XCTFail("second got in") }
+        guard case .heldByAnother = InstanceLock.acquire(in: folder.url, build: "", isApp: { _ in true }) else { return XCTFail("second got in") }
         first = nil
-        guard case .acquired = InstanceLock.acquire(in: folder.url) else { return XCTFail("not released") }
+        guard case .acquired = InstanceLock.acquire(in: folder.url, build: "", isApp: { _ in true }) else { return XCTFail("not released") }
         let file = folder.url.appendingPathComponent("file")
         try Data().write(to: file)
-        guard case .unavailable = InstanceLock.acquire(in: file) else { return XCTFail("a file is not a folder") }
+        guard case .unavailable = InstanceLock.acquire(in: file, build: "", isApp: { _ in true }) else { return XCTFail("a file is not a folder") }
     }
 }

@@ -1132,18 +1132,28 @@
   /* What the menu must not write into: a choice that is not sent yet, the calibration, and a dialog that
      asks about what the keyboard holds. The app is told when that begins and when it ends. */
   const HOLDING_DIALOGS = ['restore-dialog', 'colours-dialog', 'bluetooth-run-dialog'];
-  const isHolding = () => Boolean((app.queue && app.queue.pending.length > 0) || app.nextAir || app.wizard
-    || (app.setting && Object.keys(app.setting.waiting).length > 0) || HOLDING_DIALOGS.some((id) => $(id).open));
-  let toldHolding = false;
+  const hasChoices = () => Boolean((app.queue && app.queue.pending.length > 0) || app.nextAir
+    || (app.setting && Object.keys(app.setting.waiting).length > 0));
+  const isHolding = () => hasChoices() || Boolean(app.wizard) || HOLDING_DIALOGS.some((id) => $(id).open);
+  const told = { isOn: false, hasChoices: false }; // what the app knows
+  let isTelling = false;
+  const isTold = () => told.isOn === isHolding() && told.hasChoices === hasChoices();
 
   // After what is running now: a choice that has waited is sent before the app hears that none waits.
-  function tellHolding() {
-    if (isHolding() === toldHolding) return;
-    Promise.resolve().then(() => {
-      if (isHolding() === toldHolding) return;
-      toldHolding = !toldHolding;
-      call('pageBusy', { isOn: toldHolding }).catch(() => {});
-    });
+  async function tellHolding() {
+    if (isTelling || isTold()) return;
+    isTelling = true;
+    await null;
+    try {
+      while (!isTold()) {
+        const now = { isOn: isHolding(), hasChoices: hasChoices() };
+        await call('pageBusy', now);
+        Object.assign(told, now);
+      }
+    } catch {
+      // Told again with the next look at the keyboard, or before.
+    }
+    isTelling = false;
   }
 
   /* The app asks this before it lets go of the page: a choice made during a write is still here, and
@@ -1158,6 +1168,7 @@
   async function tickForever() {
     if (!document.hidden) await refresh();
     for (;;) {
+      tellHolding();
       if (!(await nap(TICK_MS))) await until(() => !document.hidden);
       else if (!isWriting()) await refresh();
     }
@@ -2631,8 +2642,9 @@
     showRestore();
   }
 
+  // A write of the page's own that is under way is no reason to refuse: the app takes one after the other.
   async function confirmRestore() {
-    if (isRefused()) {
+    if (!isFree()) {
       restoring.error = droppedText();
       showRestore();
       return;

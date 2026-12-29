@@ -907,7 +907,7 @@
 
     // The item in the menu bar and opening at login, as MenuBarSetting.swift has them.
     const own = { keepInMenuBar: false, openAtLogin: 'off', isOpenAtLoginWanted: false };
-    let isPageBusy = false; // what the page last said of itself
+    let page = { isOn: false, hasChoices: false }; // what the page last said of itself
     let loginAnswer = 'on'; // what macOS says to the login item: on, needs_approval or refused
 
     function readSwitch(params) {
@@ -936,7 +936,9 @@
         return { ...own };
       },
       pageBusy(params) {
-        isPageBusy = readSwitch(params);
+        requireKeys(params, ['isOn', 'hasChoices']);
+        if (typeof params.isOn !== 'boolean' || typeof params.hasChoices !== 'boolean') throw invalidParams(t('mock.needsSwitch'));
+        page = { ...params };
         return {};
       },
       setLanguage,
@@ -1132,7 +1134,8 @@
       setLoginAnswer: (value) => { loginAnswer = value; },
       forgetLogin: () => { own.openAtLogin = 'off'; }, // as when it is taken off the list in System Settings
       leaveLoginOn: () => { Object.assign(own, { keepInMenuBar: false, openAtLogin: 'on', isOpenAtLoginWanted: false }); }, // it could not be taken off
-      isPageBusy: () => isPageBusy,
+      isPageBusy: () => page.isOn,
+      hasPageChoices: () => page.hasChoices,
       reopened: () => reopened,
       writes: () => writes,
       receiverWrites: lab.writes,

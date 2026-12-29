@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let build = BuildIdentity(bundle: Bundle.main.bundleURL)
     /// A window was asked for, and it is to be that of the build that is on the disk now.
     private var isNewStartDue = false
+    private var isReopening = false
     /// Changes chosen in the menu that are not over.
     private var writesOfMenu = 0
     private var smokeRunner: SmokeRunner?
@@ -61,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             probe.start()
             return
         }
-        switch InstanceLock.acquire(in: SystemKeyboard.supportDirectory, build: build?.text ?? "") {
+        switch acquireLock() {
         case .acquired(let lock): instanceLock = lock
         case .heldByAnother(let processID, let running):
             switch SecondStart.decide(own: build, running: running) {
@@ -78,6 +79,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Two of them
 
+    private func acquireLock() -> InstanceLock.Outcome {
+        InstanceLock.acquire(in: SystemKeyboard.supportDirectory, build: build?.text ?? "") { id in
+            Self.others.contains { $0.processIdentifier == id }
+        }
+    }
+
+    /// The other processes of this app.
+    private static var others: [NSRunningApplication] {
+        guard let identifier = Bundle.main.bundleIdentifier else { return [] }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: identifier).filter { $0 != .current }
+    }
+
     /// How long the running one may take to end: as long as a write does, and some.
     private static let longestWait: TimeInterval = 60
 
@@ -93,7 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Begins once the other one is gone. Until then this process touches nothing.
     private func takeOver(from processID: Int32?, until deadline: DispatchTime) {
-        if case .acquired(let lock) = InstanceLock.acquire(in: SystemKeyboard.supportDirectory, build: build?.text ?? "") {
+        if case .acquired(let lock) = acquireLock() {
             instanceLock = lock
             return start()
         }
@@ -103,14 +116,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Another build was started. It waits for this one to end, the usual way, so that a write ends first.
     @objc private func wasReplaced(_ notification: Notification) {
-        guard let other = notification.object as? String, other != build?.text else { return }
+        let isMeant = EndRequest.isMeant(
+            asking: notification.object as? String, started: build, onDisk: BuildIdentity(bundle: Bundle.main.bundleURL), hasOther: !Self.others.isEmpty)
+        guard isMeant else { return }
         NSApp.terminate(nil)
     }
 
     private func start() {
-        keyboard = .running(language: language, setup: setup, experiments: experiments, menuBar: menuBar) { [weak self] in
-            DispatchQueue.main.async { self?.startAnew() }
-        }
         if instanceLock != nil {
             DistributedNotificationCenter.default().addObserver(
                 self, selector: #selector(wasOpenedAgain), name: Self.openRequest, object: nil, suspensionBehavior: .deliverImmediately)
@@ -123,11 +135,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         workspace.addObserver(self, selector: #selector(sessionLeft), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
         workspace.addObserver(self, selector: #selector(sessionCameBack), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
         itemActivity.areScreensAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        connect()
+        if presence.opensWindowAtStart(isLoginStart: Self.isLoginStart) { showWindow() } else { NSApp.setActivationPolicy(.accessory) }
+    }
+
+    /// Makes the keyboard side, and the item that shows it.
+    private func connect() {
+        keyboard = .running(language: language, setup: setup, experiments: experiments, menuBar: menuBar) { [weak self] in
+            DispatchQueue.main.async { self?.startAnew() }
+        }
         keyboard?.service.observeWrites { news in
             DispatchQueue.main.async { (NSApp.delegate as? AppDelegate)?.hasHeard(news) }
         }
+        keyboard?.service.observePage {
+            DispatchQueue.main.async { (NSApp.delegate as? AppDelegate)?.pageHasChanged() }
+        }
         menuBarChanged(isStarting: true)
-        if presence.opensWindowAtStart(isLoginStart: Self.isLoginStart) { showWindow() } else { NSApp.setActivationPolicy(.accessory) }
     }
 
     // MARK: With a window and without
@@ -151,15 +174,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// those of another build by now.
     private func openWindow() {
         guard let keyboard else { return }
-        switch WindowRequest.decide(started: build, onDisk: BuildIdentity(bundle: Bundle.main.bundleURL), isWriting: keyboard.service.isWriting) {
+        switch WindowRequest.decide(started: build, onDisk: BuildIdentity(bundle: Bundle.main.bundleURL), isBusy: keyboard.service.isBusy) {
         case .show: showWindow()
-        case .startAnew, .startAnewLater: startAnew()
+        case .startAnew: startAnew()
+        case .startAnewLater:
+            startAnew()
+            // The page may wait for the user, with a dialog or the calibration.
+            if isNewStartDue, window != nil { showWindow() }
         }
     }
 
-    /// With a write under way it waits for that first; `hasHeard` tells when it is over.
+    /// Waits for a write under way, and for the page if that is in the middle of something; `hasHeard` and
+    /// `pageHasChanged` tell when they are done.
     private func startAnew() {
-        if keyboard?.service.isWriting == true { isNewStartDue = true } else { reopen() }
+        isNewStartDue = keyboard?.service.isBusy == true
+        if !isNewStartDue { reopen() }
+    }
+
+    private func pageHasChanged() {
+        item?.update()
+        if isNewStartDue { startAnew() }
     }
 
     /// The window there is, or a new one on the same keyboard side.
@@ -214,10 +248,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if news.caller == .menu { writesOfMenu = max(0, writesOfMenu + (news.isOver ? -1 : 1)) }
         window?.isWrittenElsewhere = writesOfMenu > 0
         item?.hasHeard(news)
-        if isNewStartDue, keyboard?.service.isWriting == false {
-            isNewStartDue = false
-            reopen()
-        }
+        if isNewStartDue { startAnew() }
     }
 
     private func watchForItem() {
@@ -262,8 +293,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window?.openSetup()
     }
 
-    /// Starts the app anew and quits this one, the usual way, so that a write in progress ends first.
+    /// Starts the app anew and quits this one. The keyboard side is closed first, which lets what it has
+    /// accepted finish: the two processes never have the keyboard together.
     private func reopen() {
+        guard !isReopening, let keyboard else { return }
+        isReopening = true
+        keyboard.close { [self] in startAnother() }
+    }
+
+    private func startAnother() {
         instanceLock = nil // or the new one would hand over to this one and quit
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
@@ -271,20 +309,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let hasFailed = error != nil
             DispatchQueue.main.async { [self] in
                 guard hasFailed else { return NSApp.terminate(nil) }
-                if case .acquired(let lock) = InstanceLock.acquire(in: SystemKeyboard.supportDirectory, build: build?.text ?? "") { instanceLock = lock }
-                if window == nil { showWindow() } // or nobody would see it
+                if case .acquired(let lock) = acquireLock() { instanceLock = lock }
+                goOn()
                 window?.showAlert(.warning, AppStrings.notReopened, AppStrings.notReopenedDetail)
             }
         }
     }
 
+    /// After all, with a new keyboard side, as the old one is closed for good, and a page that talks to it.
+    private func goOn() {
+        window?.discard()
+        window = nil
+        item?.takeAway()
+        item = nil
+        (isReopening, writesOfMenu) = (false, 0)
+        connect()
+        showWindow()
+    }
+
     /// The one that holds the lock. If it did not say which it is: the one with a Dock icon, which a check
     /// does not have.
     private func otherInstance(_ processID: Int32?) -> NSRunningApplication? {
-        guard let identifier = Bundle.main.bundleIdentifier else { return nil }
-        if let running = processID.flatMap(NSRunningApplication.init(processIdentifier:)), running.bundleIdentifier == identifier { return running }
-        return NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
-            .first { $0 != .current && $0.activationPolicy == .regular }
+        let others = Self.others
+        return others.first { $0.processIdentifier == processID } ?? others.first { $0.activationPolicy == .regular }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { presence.quitsWithLastWindow }

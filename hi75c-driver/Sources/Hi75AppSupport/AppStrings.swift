@@ -91,6 +91,8 @@ public enum AppStrings {
     }
     static let needsLanguage = LocalizedText(
         vi: "language phải là vi hoặc en", en: "language must be vi or en")
+    static let needsPageBusy = LocalizedText(
+        vi: "cần đúng hai khóa isOn và hasChoices, mỗi khóa là true hoặc false", en: "exactly two keys are needed: isOn and hasChoices, each true or false")
     static let needsSwitch = LocalizedText(
         vi: "cần đúng một khóa isOn là true hoặc false", en: "exactly one key is needed: isOn, true or false")
     // MARK: Writing over Bluetooth. The first ones are also shown while nothing was asked for, so they
@@ -265,7 +267,7 @@ public enum AppStrings {
 /// Why the menu of the item in the menu bar offers no change. One short line each: a menu is as wide as its
 /// longest one, and the page has the whole story.
 enum MenuReason: CaseIterable, Error, Sendable {
-    case looking, reading, writing, pageBusy, setup
+    case looking, reading, writing, pageBusy, setup, old
     case statusFailed, unplugged, modelOther, modelUnknown, notCalibrated, notWhole, noSlots, readFailed
     case noAccess, noAnswer, wirelessNotCalibrated, bluetoothOff, receiverOff
     case airLocked, airUnsaved, airUnknown, airReview, airGameMode
@@ -277,6 +279,7 @@ enum MenuReason: CaseIterable, Error, Sendable {
         case .writing: return PageText.writing.text
         case .pageBusy: return LocalizedText(vi: "Cửa sổ ứng dụng đang làm dở một việc với bàn phím.", en: "The app window is busy with the keyboard.")
         case .setup: return LocalizedText(vi: "Hãy làm xong phần cài đặt trong ứng dụng.", en: "Finish the setup in the app.")
+        case .old: return LocalizedText(vi: "Hãy đóng rồi mở lại menu để đổi đèn.", en: "Open the menu again to change the lighting.")
         case .statusFailed: return LocalizedText(vi: "Chưa hỏi được bàn phím. Hãy mở ứng dụng.", en: "Could not reach the keyboard. Open the app.")
         case .unplugged: return LocalizedText(
             vi: "Cắm dây USB-C và gạt bàn phím sang chế độ dây.", en: "Connect the cable and set the keyboard to wired mode.")

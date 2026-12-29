@@ -138,14 +138,20 @@ final class WebWindow: NSObject {
         let end = { [weak self] (isSettled: Bool) in
             guard let self, turn == current else { return }
             dispose()
-            // It is also busy with an open dialog, but that is no choice anybody made.
-            let wasBusy = service.pageIsGone()
-            completion(wasBusy && !isSettled)
+            let hadChoices = service.pageIsGone()
+            completion(hadChoices && !isSettled)
         }
         webView.callAsyncJavaScript("if (window.hi75Settled) await window.hi75Settled()", arguments: [:], in: nil, in: .page) { result in
             if case .success = result { end(true) } else { end(false) }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.longestWait) { end(false) }
+    }
+
+    /// Another window takes its place, on another keyboard side. Not closed: that may end the app.
+    func discard() {
+        isClosed = true
+        dispose()
+        window.orderOut(nil)
     }
 
     private func dispose() {

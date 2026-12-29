@@ -28,14 +28,24 @@ public enum WindowRequest: CaseIterable, Sendable {
     case show
     /// Another build has taken the place of the one that runs, and its pages do not fit this process.
     case startAnew
-    /// The same, once nothing is being written any more.
+    /// The same, once nothing is being written any more and the page is done.
     case startAnewLater
 
     /// `started`: what was in the bundle when the process began. When either is not known the window is
-    /// shown: there is nothing better to start.
-    public static func decide(started: BuildIdentity?, onDisk: BuildIdentity?, isWriting: Bool) -> WindowRequest {
+    /// shown: there is nothing better to start. `isBusy`: see `BridgeService.isBusy`.
+    public static func decide(started: BuildIdentity?, onDisk: BuildIdentity?, isBusy: Bool) -> WindowRequest {
         guard let started, let onDisk, started != onDisk else { return .show }
-        return isWriting ? .startAnewLater : .startAnew
+        return isBusy ? .startAnewLater : .startAnew
+    }
+}
+
+/// Whether a request to end is what it says: any process can send the notification.
+public enum EndRequest {
+    /// `asking`: the build that wants to take over. `hasOther`: another process of this app is running. A build
+    /// that has just taken the place of this one on the disk will do as well.
+    public static func isMeant(asking: String?, started: BuildIdentity?, onDisk: BuildIdentity?, hasOther: Bool) -> Bool {
+        guard let asking, asking != started?.text else { return false }
+        return hasOther || (onDisk != nil && onDisk != started)
     }
 }
 

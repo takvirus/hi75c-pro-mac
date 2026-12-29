@@ -182,7 +182,7 @@ public final class WirelessMonitor: @unchecked Sendable {
     static let manualInterval: TimeInterval = 0.5
     /// How old the settings may be when the menu opens. Somebody who opens it twice in a row gets one read.
     static let menuGrace: TimeInterval = 5
-    /// With the item alone, from one reading of the battery to the next one nobody asked for.
+    /// With the item alone, from one attempt to read the battery to the next one nobody asked for, whatever came of it.
     static let batteryInterval: TimeInterval = 30 * 60
 
     struct Reading<Value> {
@@ -199,7 +199,7 @@ public final class WirelessMonitor: @unchecked Sendable {
         var presence: WirelessPresence?
         var access: WirelessAccess?
         var isFirstReadDue = false
-        /// The keyboard was just seen, and its battery is not known or was read long ago. For the item alone.
+        /// The keyboard was just seen, and its battery was asked for long ago or never. For the item alone.
         var isBatteryDue = false
         var isMenuOpen = false
         /// The settings have to be read after this for the menu that is open, or was the last one.
@@ -234,6 +234,8 @@ public final class WirelessMonitor: @unchecked Sendable {
         let access: WirelessAccess?
         let battery: Date?
         let isBatteryOld: Bool?
+        /// See `ItemLook`: what is beside the item goes when its time has come.
+        let isBatteryRecent: Bool?
         let config: Date?
         let isConfigOld: Bool?
         let isWhole: Bool
@@ -241,9 +243,10 @@ public final class WirelessMonitor: @unchecked Sendable {
         let settingsReadAt: TimeInterval?
         let lastRead: WirelessStateReply.LastRead
 
-        init(_ state: State) {
+        init(_ state: State, at now: Date) {
             (presence, access, lastRead) = (state.presence, state.access, state.lastRead)
             (battery, isBatteryOld) = (state.battery?.date, state.battery?.isOld)
+            isBatteryRecent = state.battery.map { ItemLook.isRecent($0.date, at: now) }
             (config, isConfigOld) = (state.config?.date, state.config?.isOld)
             isWhole = state.receiverBlock != nil
             isPending = state.isReading || state.isAskedFor || state.waitsForTheMenu || state.writes > 0
@@ -276,7 +279,9 @@ public final class WirelessMonitor: @unchecked Sendable {
     private var connection: ReceiverConnection?
     /// Touched only on `queue`. The last reading of the battery, which with the item alone outlives the
     /// keyboard's going to sleep: over the same link it is shown, as an old one, when the keyboard is back.
-    private var lastBattery: (reading: Reading<WirelessBattery>, link: WirelessPresence, at: TimeInterval)?
+    private var lastBattery: (reading: Reading<WirelessBattery>, link: WirelessPresence)?
+    /// Touched only on `queue`. When the battery was last asked for over each link, answered or not.
+    private var batteryAskedAt: [WirelessPresence: Date] = [:]
     /// Touched only on `queue`. What the log was last told.
     private var notedAccess: WirelessAccess?
     /// So that the log says once, not at every tick, that a read waits for the keys.
@@ -347,10 +352,10 @@ public final class WirelessMonitor: @unchecked Sendable {
         }
     }
 
-    /// `isFresh`: the settings were read for the menu that is open.
-    func menuSnapshot() -> (state: WirelessStateReply, isFresh: Bool) {
-        let isFresh = lock.withLock { state.isFresh }
-        return (snapshot(), isFresh)
+    /// `age`: how long ago the settings were read for the menu that is open; nil: they were not.
+    func menuSnapshot() -> (state: WirelessStateReply, age: TimeInterval?) {
+        let readAt = lock.withLock { state.isFresh ? state.settingsReadAt : nil }
+        return (snapshot(), readAt.map { uptime() - $0 })
     }
 
     /// No read starts after this.
@@ -366,9 +371,12 @@ public final class WirelessMonitor: @unchecked Sendable {
     private func keepPace() {
         dispatchPrecondition(condition: .onQueue(queue))
         let (state, hasCensus) = lock.withLock { (self.state, census != nil) }
-        if let onChange, told != Glance(state) {
-            told = Glance(state)
-            onChange()
+        if let onChange {
+            let glance = Glance(state, at: date())
+            if told != glance {
+                told = glance
+                onChange()
+            }
         }
         let wanted = Self.pace(for: state, hasCensus: hasCensus)
         guard wanted != pace else { return }
@@ -464,9 +472,11 @@ public final class WirelessMonitor: @unchecked Sendable {
                 isVisible: state.isVisible, hasItem: state.hasItem, isStopped: state.isStopped, presence: presence, isMenuOpen: state.isMenuOpen,
                 freshSince: state.freshSince, writes: state.writes)
             state.isFirstReadDue = presence.isWireless
-            let last = lastBattery.flatMap { uptime() - $0.at < Self.batteryInterval && $0.link == presence ? $0 : nil }
-            state.isBatteryDue = presence.isWireless && last == nil
-            if state.watcher == .item, var reading = last?.reading {
+            // By the clock on the wall: the other one stands still while the Mac sleeps.
+            let wasAsked = batteryAskedAt[presence].map { abs(date().timeIntervalSince($0)) < Self.batteryInterval } ?? false
+            state.isBatteryDue = presence.isWireless && !wasAsked
+            if state.watcher == .item, let last = lastBattery, last.link == presence {
+                var reading = last.reading
                 reading.isOld = true
                 state.battery = reading
             }
@@ -548,8 +558,9 @@ public final class WirelessMonitor: @unchecked Sendable {
         }
         lastStart = start
         lastEnd = uptime()
-        if case .success(let reading) = result, let battery = reading.battery, let link = lock.withLock({ state.presence }) {
-            lastBattery = (Reading(value: battery, date: date()), link, uptime())
+        if let link = lock.withLock({ state.presence }) {
+            batteryAskedAt[link] = date()
+            if case .success(let reading) = result, let battery = reading.battery { lastBattery = (Reading(value: battery, date: date()), link) }
         }
         if isBatteryOnly { return endBatteryRead(result) }
         // A key came between the requests, and the first got no answer: that says nothing yet.
@@ -840,7 +851,7 @@ public final class WirelessMonitor: @unchecked Sendable {
     /// With the item alone nobody is looking, and what is ordinary would list, to the second, when the user
     /// sat down and when not, all day. The menu, a write and the census are the user's own doing.
     private func isQuietAboutRoutine() -> Bool {
-        lock.withLock { state.watcher == .item && !state.isMenuOpen && state.writes == 0 && census == nil }
+        lock.withLock { state.watcher == .item && !state.waitsForTheMenu && state.writes == 0 && census == nil }
     }
 
     private func note(_ entry: WirelessLogEntry) {

@@ -219,7 +219,7 @@ final class WirelessTests: XCTestCase {
             "link", "desk", "keys", "log", "uptime", "date", "chance", "queue", "lock",
             "state", "census", // these two are what `pace(for:hasCensus:)` takes
             "lastStart", "lastEnd", "lastAccessCheck", "connection",
-            "lastBattery", "notedAccess", // what is shown again, and what the log was told
+            "lastBattery", "batteryAskedAt", "notedAccess", // what is shown again, and what the log was told
             "isWaitNoted", "timer", "pace", "hasTimer",
             "onChange", "told", // whom to tell, and what they were told
         ])

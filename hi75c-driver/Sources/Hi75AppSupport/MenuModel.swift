@@ -44,15 +44,20 @@ public struct MenuEntry: Equatable, Sendable {
 public struct ItemLook: Equatable, Sendable {
     /// Up to here the battery is worth a word.
     static let lowBattery = 20
+    /// A reading older than this says nothing about now: over 2.4G nobody notices that the keyboard was charged.
+    static let longestAge: TimeInterval = 60 * 60
+
+    static func isRecent(_ reading: Date, at now: Date) -> Bool { abs(now.timeIntervalSince(reading)) < longestAge }
 
     /// "15%", or nothing.
     public let text: String
     /// The last change did not work out.
     public let isWarning: Bool
 
-    public init(_ wireless: WirelessStateReply, hasFailed: Bool) {
+    public init(_ wireless: WirelessStateReply, hasFailed: Bool, now: Date) {
         let battery = wireless.isSeen ? wireless.battery : nil
-        text = battery.flatMap { !$0.isOnUSBPower && $0.percent <= Self.lowBattery ? "\($0.percent)%" : nil } ?? ""
+        let isRecent = battery.flatMap { try? Date($0.readAt, strategy: .iso8601) }.map { Self.isRecent($0, at: now) } ?? false
+        text = battery.flatMap { isRecent && !$0.isOnUSBPower && $0.percent <= Self.lowBattery ? "\($0.percent)%" : nil } ?? ""
         isWarning = hasFailed
     }
 }
@@ -71,6 +76,8 @@ struct MenuFacts {
     var isAsking = false
     /// Without the cable: the settings were read for this opening of the menu.
     var isFresh = false
+    /// It is too long ago for anything to be chosen by them.
+    var isOld = false
     /// See `BridgeService.menuObstacle`.
     var obstacle: MenuObstacle?
     /// What became of the last change, until one goes well.
@@ -176,6 +183,7 @@ struct MenuFacts {
             case .failure: break
             }
         }
+        if case .success = controls, isOld { controls = .failure(.old) }
         var lines = [failure, connection].compactMap { $0 }.map { MenuEntry(title: $0) }
         var changes: (effects: [MenuEntry], levels: [MenuEntry]) = ([], [])
         switch controls {

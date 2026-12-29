@@ -4,7 +4,7 @@ import Hi75Core
 /// All that the menu has of `BridgeService`: messages as the page sends them, and what to show.
 protocol MenuService: AnyObject, Sendable {
     func accept(_ messageBody: Any, from caller: WriteNews.Caller, completion: @escaping @Sendable (BridgeService.Reply) -> Void)
-    func menuWireless() -> (state: WirelessStateReply, isFresh: Bool)
+    func menuWireless() -> (state: WirelessStateReply, age: TimeInterval?)
     func menuOpened(isAgain: Bool, completion: @escaping @Sendable () -> Void)
     func menuClosed()
     func menuObstacle() -> MenuObstacle?
@@ -19,13 +19,18 @@ public final class MenuDesk {
     /// Calls back after so many seconds, also while a menu is open.
     public typealias Later = @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Void
 
-    /// How long an open menu goes by what it has read.
+    /// How long anything can be chosen by what was read. Nothing is read because this has passed: the menu
+    /// says that it has to be opened again.
     static let longestAge: TimeInterval = 30
 
     private let service: any MenuService
     private let later: Later
+    private let uptime: () -> TimeInterval
+    private let date: () -> Date
     private let onChange: () -> Void
     private var facts = MenuFacts()
+    /// When the settings came over the cable, by the clock of `uptime`.
+    private var stateReadAt: TimeInterval?
     private var isOpen = false
     /// Which round of questions the answers have to be for.
     private var round = 0
@@ -42,8 +47,11 @@ public final class MenuDesk {
         self.init(from: service, later: later, onChange: onChange)
     }
 
-    init(from service: any MenuService, later: @escaping Later, onChange: @escaping () -> Void) {
-        (self.service, self.later, self.onChange) = (service, later, onChange)
+    init(
+        from service: any MenuService, later: @escaping Later, uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        date: @escaping () -> Date = { Date() }, onChange: @escaping () -> Void
+    ) {
+        (self.service, self.later, self.uptime, self.date, self.onChange) = (service, later, uptime, date, onChange)
     }
 
     /// Whether answers for the menu that is open are still to come.
@@ -51,14 +59,21 @@ public final class MenuDesk {
 
     public var entries: [MenuEntry] {
         var facts = facts
-        (facts.wireless, facts.isFresh) = service.menuWireless()
+        let (wireless, age) = service.menuWireless()
+        (facts.wireless, facts.isFresh) = (wireless, age != nil)
+        facts.isOld = self.age.map { $0 >= Self.longestAge } ?? false
         facts.isAsking = isAsking
         facts.obstacle = service.menuObstacle()
         facts.failure = failure?.text
         return facts.entries
     }
 
-    public var look: ItemLook { ItemLook(service.menuWireless().state, hasFailed: failure != nil) }
+    /// Of the settings the menu goes by; nil while there are none for this opening.
+    private var age: TimeInterval? {
+        facts.status?.connection == .wired ? stateReadAt.map { uptime() - $0 } : service.menuWireless().age
+    }
+
+    public var look: ItemLook { ItemLook(service.menuWireless().state, hasFailed: failure != nil, now: date()) }
 
     /// The menu opens. It is there at once, with what is known, and is told when the answers come: the
     /// cable is asked now and at no other time, and without it the keyboard, unless that was done just now.
@@ -76,12 +91,12 @@ public final class MenuDesk {
         onChange()
     }
 
-    /// `isAgain`: the menu is open, and what it goes by is no longer true, or old.
+    /// `isAgain`: the menu is open, and what it goes by is no longer true, because something was written.
     private func ask(isAgain: Bool) {
         round += 1
         let current = round
         open = ["wireless", "status"]
-        (facts.state, facts.stateError) = (nil, nil)
+        (facts.state, facts.stateError, stateReadAt) = (nil, nil, nil)
         service.menuOpened(isAgain: isAgain) { [weak self] in Task { @MainActor in self?.end("wireless", of: current) } }
         ask(current, "status", StatusReply.self) { desk, result in
             switch result {
@@ -92,16 +107,22 @@ public final class MenuDesk {
             desk.open.insert("readState")
             desk.ask(current, "readState", StateReply.self) { desk, result in
                 switch result {
-                case .success(let state): desk.facts.state = state
+                case .success(let state): (desk.facts.state, desk.stateReadAt) = (state, desk.uptime())
                 case .failure(let failure): desk.facts.stateError = failure.message
                 }
             }
         }
-        later(Self.longestAge) { [weak self] in
-            guard let self, isOpen, round == current else { return }
-            ask(isAgain: true)
-        }
+        watchAge(of: current, after: Self.longestAge)
         onChange()
+    }
+
+    /// Has an open menu drawn once more when what it goes by is old. Asks for nothing.
+    private func watchAge(of current: Int, after seconds: TimeInterval) {
+        later(seconds) { [weak self] in
+            guard let self, isOpen, round == current else { return }
+            let left = Self.longestAge - (age ?? 0)
+            if left > 0 { watchAge(of: current, after: max(left, 0.1)) } else { onChange() }
+        }
     }
 
     private func ask<Answer: Decodable & Sendable>(

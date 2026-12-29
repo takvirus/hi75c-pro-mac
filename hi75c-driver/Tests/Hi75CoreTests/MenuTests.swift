@@ -183,6 +183,7 @@ final class MenuTests: XCTestCase {
     private final class Simulation: MenuService, @unchecked Sendable {
         var facts = Facts(status: nil, wireless: nil, state: nil, obstacle: nil)
         var isFresh = true
+        var age: TimeInterval = 0
         var asked: [String] = []
         var wireless: WirelessStateReply { facts.wireless.flatMap { try? JSONDecoder().decode(WirelessStateReply.self, from: Data($0.utf8)) } ?? .off }
 
@@ -192,7 +193,7 @@ final class MenuTests: XCTestCase {
             let reply = ["status": facts.status, "readState": facts.state][method] ?? nil
             completion(reply.map { .success($0) } ?? .failure(BridgeFailure(code: "x", message: AppStrings.closing)))
         }
-        func menuWireless() -> (state: WirelessStateReply, isFresh: Bool) { (wireless, isFresh) }
+        func menuWireless() -> (state: WirelessStateReply, age: TimeInterval?) { (wireless, isFresh ? age : nil) }
         func menuOpened(isAgain: Bool, completion: @escaping @Sendable () -> Void) { completion() }
         func menuClosed() {}
         func menuObstacle() -> MenuObstacle? { ["writing": .writing, "pageBusy": .pageBusy, "setup": .setup][facts.obstacle ?? ""] }
@@ -295,6 +296,7 @@ final class MenuTests: XCTestCase {
         // A new reason is in one of the states above, or here with why not.
         XCTAssertEqual(Set(MenuReason.allCases).subtracting(seen), [
             .looking, .statusFailed, // of the moment before the first answer, and of a refusal: `testEveryLineThatCanWrite`
+            .old, // of a menu that is open for long: `testAnOpenMenuGrowsOld`
             .modelUnknown, // the simulation always knows its model
         ])
     }
@@ -392,7 +394,7 @@ final class MenuTests: XCTestCase {
 
     /// Found by walking the menu, not by a list: what can lead to a write is behind the two submenus, and
     /// is gone whenever anything stands in the way.
-    func testEveryLineThatCanWrite() throws {
+    func testEveryLineThatCanWrite() async throws {
         func writes(_ facts: MenuFacts) -> [[String]] { facts.entries.flatMap { $0.walk() }.filter { $0.entry.request != nil }.map(\.path) }
         let open = writes(wired())
         XCTAssertEqual(open.count, 16 + 4, "every effect and level but the current ones")
@@ -400,7 +402,7 @@ final class MenuTests: XCTestCase {
         for (effect, _) in MenuFacts.effects { XCTAssertEqual(writes(wired(effect: effect)).count, 16 + (effect == 0 ? 0 : 4), "\(effect)") }
         XCTAssertEqual(MenuObstacle.allCases.count, 3, "each is below")
         let ways: [String: (inout MenuFacts) -> Void] = [
-            "answers to come": { $0.isAsking = true }, "a write under way": { $0.obstacle = .writing }, "a page with something to send": { $0.obstacle = .pageBusy }, "the guide": { $0.obstacle = .setup }, "no status": { $0.status = nil },
+            "answers to come": { $0.isAsking = true }, "a write under way": { $0.obstacle = .writing }, "a page with something to send": { $0.obstacle = .pageBusy }, "the guide": { $0.obstacle = .setup }, "facts that are old": { $0.isOld = true }, "no status": { $0.status = nil },
             "a refusal": { $0.statusError = AppStrings.closing }, "no state": { $0.state = nil }, "a state that was not read": { $0.stateError = AppStrings.closing; $0.state = nil },
             "no keyboard": { $0.status = StatusReply(connection: .none, dongle: false, model: nil, osMode: nil, calibration: nil, backups: 0, originalPalette: .none, version: "") },
             "not calibrated": { [self] in $0 = wired(calibration: nil) },
@@ -413,6 +415,18 @@ final class MenuTests: XCTestCase {
             XCTAssertEqual(menus.map(\.isEnabled), [false, false], name)
             XCTAssertNotNil(reason(facts.entries), "\(name): it says why")
         }
+        // On all three links, as the whole menu with its top level: these methods, in these two submenus.
+        let page = try await PageLayoutTests.open("vi", in: folder, script: Self.hurry)
+        _ = try await page.run([String].self, Self.tools)
+        for (link, method, count) in [("cable", "setLighting", 16 + 4), ("receiver", "receiverLighting", 16 + 4), ("Bluetooth", "bluetoothLighting", 15 + 4)] {
+            _ = try await page.run(Bool.self, "await T.go(T.states[state]); return true", ["state": link])
+            let simulation = Simulation(), desk = MenuDesk(from: simulation, later: { _, _ in }) {}
+            let lines = try await opened(desk, simulation, page.run(Facts.self, "return T.facts()"), link).flatMap { $0.walk() }.filter { $0.entry.request != nil }
+            XCTAssertEqual(lines.count, count, link)
+            XCTAssertEqual(Set(lines.compactMap(\.entry.request?.method)), [method])
+            XCTAssertEqual(Set(lines.compactMap(\.entry.request).flatMap(\.params.keys)), ["effectId", "brightness"])
+            XCTAssertEqual(Set(lines.map { $0.path.dropLast().joined() }), [PageText.lightEffects.text.en, PageText.brightness.text.en], "\(link): nowhere else")
+        }
         // The way out is there in every state.
         for facts in [MenuFacts(), wired()] {
             XCTAssertEqual(facts.entries.flatMap { $0.walk() }.filter { [.openWindow, .quit].contains($0.entry.action) }.map(\.entry.isEnabled), [true, true])
@@ -420,14 +434,16 @@ final class MenuTests: XCTestCase {
     }
 
     func testTheItemSaysOnlyThatTheBatteryIsLowOrAChangeFailed() throws {
-        func look(_ percent: Int, onPower: Bool = false, isSeen: Bool = true, hasFailed: Bool = false) throws -> ItemLook {
+        let readAt = Fixture.date
+        func look(_ percent: Int, onPower: Bool = false, isSeen: Bool = true, hasFailed: Bool = false, after age: TimeInterval = 0) throws -> ItemLook {
             let json = """
-                {"access":"granted","battery":{"percent":\(percent),"isOnUSBPower":\(onPower),"readAt":"","isOld":false},"bluetoothLighting":{"changes":[],"isOn":false,"isWritable":false,"known":null,"last":null,"state":"none"},"config":null,"isReading":false,"isSeen":\(isSeen),"isWritable":false,"isWriteOn":false,"lastRead":"answered","link":"bluetooth"}
+                {"access":"granted","battery":{"percent":\(percent),"isOnUSBPower":\(onPower),"readAt":"\(readAt.ISO8601Format())","isOld":false},"bluetoothLighting":{"changes":[],"isOn":false,"isWritable":false,"known":null,"last":null,"state":"none"},"config":null,"isReading":false,"isSeen":\(isSeen),"isWritable":false,"isWriteOn":false,"lastRead":"answered","link":"bluetooth"}
                 """
-            return ItemLook(try JSONDecoder().decode(WirelessStateReply.self, from: Data(json.utf8)), hasFailed: hasFailed)
+            return ItemLook(try JSONDecoder().decode(WirelessStateReply.self, from: Data(json.utf8)), hasFailed: hasFailed, now: readAt.addingTimeInterval(age))
         }
         for percent in 0...255 { XCTAssertEqual(try look(percent).text, percent <= 20 ? "\(percent)%" : "") }
-        XCTAssertEqual([try look(5, onPower: true).text, try look(5, isSeen: false).text, ItemLook(.off, hasFailed: false).text], ["", "", ""])
+        XCTAssertEqual([try look(5, onPower: true).text, try look(5, isSeen: false).text, ItemLook(.off, hasFailed: false, now: readAt).text], ["", "", ""])
+        XCTAssertEqual(try [0, 1800, 3590, 3610, 7200, 86400 * 3].map { try look(18, after: $0).text }, ["18%", "18%", "18%", "", "", ""])
         XCTAssertEqual([try look(5).isWarning, try look(90, hasFailed: true).isWarning], [false, true])
     }
 
@@ -522,7 +538,7 @@ final class MenuTests: XCTestCase {
         let ways: [(String, (MenuDesk, BridgeService, MockKeyboard) -> Void)] = [
             ("never opened", { _, _, _ in }),
             ("still asking", { desk, _, _ in desk.menuOpened() }),
-            ("the page is busy", { _, service, _ in service.accept(["method": "pageBusy", "params": ["isOn": true]], from: .page) { _ in } }),
+            ("the page is busy", { _, service, _ in service.accept(["method": "pageBusy", "params": ["isOn": true, "hasChoices": true]], from: .page) { _ in } }),
             ("the page writes", { _, service, _ in service.accept(["method": "setLighting", "params": ["effectId": 5]], from: .page) { _ in } }),
         ]
         for (name, change) in ways {
@@ -572,22 +588,53 @@ final class MenuTests: XCTestCase {
         service.accept(["method": "setLighting", "params": ["effectId": 5]], from: .page) { _ in }
         try await settle(desk, service)
         XCTAssertEqual(desk.entries.first { $0.title == PageText.lightEffects.text }?.children?.filter(\.isTicked).map(\.title), [PageText.effectRaindrops.text])
-        keyboard.config[10] = 7
-        let half = try XCTUnwrap(later.work)
-        half()
-        XCTAssertTrue(desk.isAsking)
-        XCTAssertEqual(requests(desk), 0, "what it knew is old")
-        try await settle(desk, service)
-        XCTAssertEqual(desk.entries.first { $0.title == PageText.lightEffects.text }?.children?.filter(\.isTicked).map(\.title), [PageText.effectRipples.text])
-        half() // that one belongs to the round before
-        XCTAssertFalse(desk.isAsking)
-        let last = try XCTUnwrap(later.work)
         desk.menuClosed()
-        last()
-        XCTAssertFalse(desk.isAsking, "it is closed")
         service.accept(["method": "setLighting", "params": ["effectId": 5]], from: .page) { _ in }
         try await settle(desk, service)
         XCTAssertFalse(desk.isAsking)
+    }
+
+    /// On each link: after half a minute nothing can be chosen, one line says why, and nothing was asked for.
+    /// The same clock holds for a choice that comes from somewhere else later on.
+    func testAnOpenMenuGrowsOld() async throws {
+        let page = try await PageLayoutTests.open("vi", in: folder, script: Self.hurry)
+        _ = try await page.run([String].self, Self.tools)
+        for link in ["cable", "receiver", "Bluetooth"] {
+            _ = try await page.run(Bool.self, "await T.go(T.states[state]); return true", ["state": link])
+            let simulation = Simulation(), start: TimeInterval = 500
+            var time = start, waiting: [(at: TimeInterval, work: @MainActor () -> Void)] = [], drawn = 0
+            let desk = MenuDesk(from: simulation, later: { seconds, work in waiting.append((time + seconds, work)) }, uptime: { time }) { drawn += 1 }
+            func go(to end: TimeInterval) {
+                while let next = waiting.indices.min(by: { waiting[$0].at < waiting[$1].at }), waiting[next].at <= end {
+                    let (at, work) = waiting.remove(at: next)
+                    (time, simulation.age) = (at, at - start)
+                    work()
+                }
+                (time, simulation.age) = (end, end - start)
+            }
+            let entries = try await opened(desk, simulation, page.run(Facts.self, "return T.facts()"), link)
+            let request = try XCTUnwrap(entries.flatMap { $0.walk() }.compactMap(\.entry.request).first)
+            let asked = simulation.asked
+            go(to: start + 29)
+            XCTAssertGreaterThan(requests(desk), 0, link)
+            let before = drawn
+            go(to: start + 30)
+            XCTAssertEqual(drawn, before + 1, "\(link): it is drawn once more")
+            XCTAssertEqual([requests(desk), reason(desk.entries) == .old ? 1 : 0], [0, 1], link)
+            go(to: start + 600)
+            XCTAssertEqual([waiting.count, drawn], [0, before + 1], "\(link): and then nothing any more")
+            desk.pick(request)
+            desk.menuClosed()
+            desk.pick(request)
+            XCTAssertEqual(simulation.asked, asked, "\(link): nothing was asked for, and nothing sent")
+            XCTAssertTrue(desk.look.isWarning)
+            simulation.age = 0
+            desk.menuOpened()
+            for _ in 0..<500 where desk.isAsking { try await Task.sleep(for: .milliseconds(2)) }
+            XCTAssertGreaterThan(requests(desk), 0, "\(link): the next opening")
+            desk.pick(request)
+            XCTAssertEqual(simulation.asked.last, request.method, "control: now it is sent")
+        }
     }
 
     /// Without the cable nothing can be chosen on settings that were not read for this opening.

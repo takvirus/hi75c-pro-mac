@@ -274,23 +274,31 @@ final class MenuBarTests: XCTestCase {
 
     func testTheSecondStartLearnsWhoTheFirstOneIs() throws {
         try Data("999999999999 and more".utf8).write(to: folder.url.appendingPathComponent("app.lock"))
-        var first: InstanceLock.Outcome? = InstanceLock.acquire(in: folder.url, build: "0.16.0 12 34")
+        func acquire(_ build: String = "", isApp: @escaping (Int32) -> Bool = { $0 == getpid() }) -> InstanceLock.Outcome { InstanceLock.acquire(in: folder.url, build: build, isApp: isApp) }
+        var first: InstanceLock.Outcome? = acquire("0.16.0 12 34")
         guard case .acquired = first else { return XCTFail("not acquired") }
-        guard case .heldByAnother(let id, let build) = InstanceLock.acquire(in: folder.url) else { return XCTFail("second got in") }
+        guard case .heldByAnother(let id, let build) = acquire() else { return XCTFail("second got in") }
         XCTAssertEqual(id, getpid(), "and nothing of what was there")
         XCTAssertEqual(build, "0.16.0 12 34")
-        // Held by a version that did not say.
+        // Held by a version that writes nothing: what an earlier 0.16 has left is still there, whole. Its
+        // process is gone, or the number is that of something else by now.
+        guard case .heldByAnother(let gone, let old) = acquire(isApp: { _ in false }) else { return XCTFail("second got in") }
+        XCTAssertNil(gone)
+        XCTAssertNil(old)
+        XCTAssertEqual(SecondStart.decide(own: BuildIdentity(text: "0.16.1 56 78"), running: old), .handOver, "at once, as before 0.16")
+        XCTAssertTrue(try app("AppDelegate.swift").contains("{ id in\n            Self.others.contains { $0.processIdentifier == id }"), "who counts in the app")
+        // And a file without a number in it.
         for text in ["", "            ", "x", "-5", "0"] {
             let handle = try FileHandle(forWritingTo: folder.url.appendingPathComponent("app.lock"))
             try handle.truncate(atOffset: 0)
             try handle.write(contentsOf: Data(text.utf8))
             try handle.close()
-            guard case .heldByAnother(let id, let build) = InstanceLock.acquire(in: folder.url) else { return XCTFail("second got in") }
+            guard case .heldByAnother(let id, let build) = acquire() else { return XCTFail("second got in") }
             XCTAssertNil(id, text)
             XCTAssertNil(build, text)
         }
         first = nil
-        guard case .acquired = InstanceLock.acquire(in: folder.url) else { return XCTFail("not released") }
+        guard case .acquired = acquire() else { return XCTFail("not released") }
     }
 
     // MARK: Writes
@@ -401,15 +409,25 @@ final class MenuBarTests: XCTestCase {
         // The page is busy, without a write: the menu waits, the page does not, and it ends with the page.
         for _ in 0..<200 where service.isWriting { usleep(5000) }
         func menu(_ effect: Int) -> String? { code(ask(service, "setLighting", ["effectId": effect], from: .menu)) }
-        ask(service, "pageBusy", ["isOn": true])
+        ask(service, "pageBusy", ["isOn": true, "hasChoices": false])
         XCTAssertEqual(service.menuObstacle(), .pageBusy)
+        XCTAssertEqual([service.isBusy, service.isWriting], [true, false], "the app does not start anew meanwhile")
         XCTAssertEqual(menu(5), "not_now")
         XCTAssertNil(code(ask(service, "setSleepTimer", ["value": 10])))
-        ask(service, "pageBusy", ["isOn": false])
+        ask(service, "pageBusy", ["isOn": false, "hasChoices": false])
         XCTAssertNil(service.menuObstacle())
+        XCTAssertFalse(service.isBusy)
+        XCTAssertEqual(code(ask(service, "pageBusy", ["isOn": true])), "invalid_params", "it has to say which")
         XCTAssertNil(menu(5))
-        ask(service, "pageBusy", ["isOn": true])
-        XCTAssertEqual([service.pageIsGone(), service.pageIsGone()], [true, false])
+        // What is lost with the page is what was chosen, and no open dialog. Who waits for it hears of each change, once.
+        let heard = Mutex(0)
+        service.observePage { heard.withLock { $0 += 1 } }
+        for hasChoices in [true, false] {
+            for _ in 1...2 { ask(service, "pageBusy", ["isOn": true, "hasChoices": hasChoices]) }
+            XCTAssertEqual([service.pageIsGone(), service.pageIsGone()], [hasChoices, false])
+        }
+        XCTAssertEqual(heard.withLock { $0 }, 4)
+        XCTAssertFalse(service.isBusy)
         for _ in 0..<200 where service.isWriting { usleep(5000) }
         XCTAssertNil(menu(7))
         // The guide.
@@ -435,6 +453,19 @@ final class MenuBarTests: XCTestCase {
         for _ in 0..<500 where service.isWriting { usleep(5000) }
         guard case .success = ask(service, "appSetMenuBar", ["isOn": false]) else { return XCTFail("control") }
         XCTAssertFalse(setting.keepsInMenuBar)
+        // While it goes nothing begins in its menu any more. Asked at the moment of the switch itself.
+        let said = Mutex<[MenuObstacle?]>([]), box = Mutex<BridgeService?>(nil)
+        let slow = MenuBarSetting(store: store, loginItem: FakeLoginItem()) { isOn in if !isOn { said.withLock { $0.append(box.withLock { $0 }?.menuObstacle()) } } }
+        let other = self.service(slow, keyboard: keyboard)
+        box.withLock { $0 = other }
+        try slow.setKeepInMenuBar(true)
+        ask(other, "appSetMenuBar", ["isOn": false])
+        XCTAssertEqual(said.withLock { $0 }, [.writing])
+        XCTAssertNil(other.menuObstacle(), "and that ends with it")
+        box.withLock { $0 = nil }
+        // An open menu ends with its item, for the reader as well.
+        let item = try app("MenuBarItem.swift")
+        XCTAssertTrue(item.contains("func takeAway() {\n        isOpen = false\n        desk.menuClosed()\n        NSStatusBar.system.removeStatusItem(item)"))
     }
 
     // MARK: Another build in the place of this one
@@ -446,7 +477,7 @@ final class MenuBarTests: XCTestCase {
             // While it is copied, moved away, or was never readable.
             (one, nil, false, .show), (one, nil, true, .show), (nil, two, false, .show), (nil, nil, true, .show), (nil, two, true, .show), (nil, nil, false, .show),
         ]
-        for (started, onDisk, isWriting, expected) in table { XCTAssertEqual(WindowRequest.decide(started: started, onDisk: onDisk, isWriting: isWriting), expected) }
+        for (started, onDisk, isWriting, expected) in table { XCTAssertEqual(WindowRequest.decide(started: started, onDisk: onDisk, isBusy: isWriting), expected) }
         XCTAssertEqual(Set(table.map(\.3)), Set(WindowRequest.allCases))
         for (own, running, expected) in [(one, "1", .handOver), (one, "2", .takeOver), (one, nil, .handOver), (nil, "1", .handOver), (nil, nil, .handOver)] as [(BuildIdentity?, String?, SecondStart)] {
             XCTAssertEqual(SecondStart.decide(own: own, running: running), expected)
@@ -484,16 +515,36 @@ final class MenuBarTests: XCTestCase {
     func testTheDelegateLooksAtTheBundleFirst() throws {
         let source = try app("AppDelegate.swift")
         func body(_ start: String) throws -> String { try XCTUnwrap(source.components(separatedBy: start).dropFirst().first?.components(separatedBy: "\n    }").first, start) }
-        XCTAssertTrue(try body("private func openWindow() {").contains("WindowRequest.decide(started: build, onDisk: BuildIdentity(bundle: Bundle.main.bundleURL), isWriting: keyboard.service.isWriting)"))
+        XCTAssertTrue(try body("private func openWindow() {").contains("WindowRequest.decide(started: build, onDisk: BuildIdentity(bundle: Bundle.main.bundleURL), isBusy: keyboard.service.isBusy)"))
         XCTAssertTrue(source.contains("{ [weak self] in self?.openWindow() }\n            item.hasWindow"), "the item")
         XCTAssertTrue(source.contains("@objc private func wasOpenedAgain() { openWindow() }"), "a second start")
         XCTAssertTrue(try body("func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {").contains("openWindow()"))
-        // Without looking: the start, a new switch, the menu of the app that has the window, and a restart that failed.
-        XCTAssertEqual(source.components(separatedBy: "showWindow()").count - 1, 6)
+        // Without looking: the start, a new switch, the menu of the app that has the window, a page that has to be finished first, and a restart that failed.
+        XCTAssertEqual(source.components(separatedBy: "showWindow()").count - 1, 7)
         XCTAssertEqual(source.components(separatedBy: "exit(0)").count - 1, 1)
         XCTAssertTrue(source.contains("DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { exit(0) }"))
-        XCTAssertTrue(try body("private func startAnew() {").contains("if keyboard?.service.isWriting == true { isNewStartDue = true } else { reopen() }"))
-        XCTAssertEqual(source.components(separatedBy: " reopen()").count - 1, 3, "its declaration, and the two that know that nothing is written")
+        XCTAssertTrue(try body("private func startAnew() {").contains("isNewStartDue = keyboard?.service.isBusy == true\n        if !isNewStartDue { reopen() }"))
+        XCTAssertEqual(source.components(separatedBy: " reopen()").count - 1, 2, "its declaration, and the one that knows that nobody is busy")
+        for (start, line) in [
+            ("private func pageHasChanged() {", "if isNewStartDue { startAnew() }"), ("private func hasHeard(_ news: WriteNews) {", "if isNewStartDue { startAnew() }"),
+            // Closed first, and only then is there another one; and nothing else lets go of the lock.
+            ("private func reopen() {", "keyboard.close { [self] in startAnother() }"), ("private func startAnother() {", "instanceLock = nil"),
+            ("@objc private func wasReplaced(_ notification: Notification) {", "guard isMeant else { return }\n        NSApp.terminate(nil)"),
+            ("@objc private func wasReplaced(_ notification: Notification) {", "onDisk: BuildIdentity(bundle: Bundle.main.bundleURL), hasOther: !Self.others.isEmpty)"),
+        ] { XCTAssertTrue(try body(start).contains(line), "\(start) \(line)") }
+        XCTAssertEqual(source.components(separatedBy: "startAnother()").count - 1, 2)
+        XCTAssertEqual(source.components(separatedBy: "openApplication(").count - 1, 1)
+    }
+
+    func testWhoMayAskTheAppToEnd() {
+        let one = BuildIdentity(text: "1"), two = BuildIdentity(text: "2")
+        for (asking, started, onDisk, hasOther, expected) in [
+            ("2", one, one, true, true), ("2", one, two, false, true), ("2", nil, nil, true, true),
+            ("2", one, one, false, false), ("2", one, nil, false, false), // anybody can send it
+            ("1", one, two, true, false), (nil, one, two, true, false), // the same build hands over, and nobody asks for nothing
+        ] as [(String?, BuildIdentity?, BuildIdentity?, Bool, Bool)] {
+            XCTAssertEqual(EndRequest.isMeant(asking: asking, started: started, onDisk: onDisk, hasOther: hasOther), expected, "\(asking ?? "nil") \(hasOther)")
+        }
     }
 
     /// Nobody watches when nobody can see the item.
@@ -723,6 +774,67 @@ final class MenuBarTests: XCTestCase {
         }
     }
 
+    /// The receiver is always there: the battery is read once, and what is beside the item goes after an hour,
+    /// by the clock on the wall. Told when it goes, as nothing else happens then.
+    func testAnOldBatteryIsNotBesideTheItem() throws {
+        let (world, looks, monitor, _) = itemAlone(.receiver)
+        world.percent = 18
+        let told = Mutex(0), now = Mutex(world.time)
+        monitor.observe { told.withLock { $0 += 1 } }
+        func text() -> String { ItemLook(monitor.snapshot(), hasFailed: false, now: Date(timeIntervalSince1970: now.withLock { $0 })).text }
+        func pass(_ seconds: TimeInterval) { _ = self.pass(seconds, world, monitor); now.withLock { $0 = world.time } }
+        pass(30)
+        XCTAssertEqual([text(), "\(looks.opened)"], ["18%", "1"])
+        pass(3300)
+        XCTAssertEqual(text(), "18%")
+        let before = told.withLock { $0 }
+        pass(400)
+        XCTAssertEqual(text(), "")
+        XCTAssertEqual(told.withLock { $0 }, before + 1)
+        pass(7200)
+        XCTAssertEqual([text(), "\(looks.opened)"], ["", "1"], "and nothing is read because time passes")
+        XCTAssertEqual(monitor.snapshot().battery?.percent, 18, "the menu still says it")
+        open(monitor)
+        now.withLock { $0 = world.time }
+        XCTAssertEqual(text(), "18%", "read for the menu")
+    }
+
+    /// It is asked once in half an hour, whether it answers or not, and whether it can be opened or not.
+    func testAKeyboardThatDoesNotAnswerIsNotAskedAtEveryWake() throws {
+        for (name, change) in [("silent", { $0.isSilent = true }), ("cannot be opened", { $0.openFailure = .refused(5) })] as [(String, (FakeBluetooth) -> Void)] {
+            let (world, looks, monitor, _) = itemAlone()
+            change(world)
+            _ = pass(1700, world, monitor) { at in world.place = at.truncatingRemainder(dividingBy: 120) < 20 ? .absent : .bluetooth }
+            XCTAssertEqual(looks.opened, 1, name)
+            _ = pass(300, world, monitor) { at in world.place = at.truncatingRemainder(dividingBy: 120) < 20 ? .absent : .bluetooth }
+            XCTAssertEqual(looks.opened, 2, "\(name): control, half an hour later")
+        }
+    }
+
+    /// Ten minutes with the menu open: what was read for the opening, and once more after a write.
+    func testAnOpenMenuReadsNothingBecauseTimePasses() throws {
+        for link in [WirelessPresence.bluetooth, .receiver] {
+            let (world, looks, monitor, log) = itemAlone(link)
+            _ = pass(20, world, monitor)
+            open(monitor)
+            let opened = looks.opened, lines = log.lines.withLock { $0.count }
+            XCTAssertEqual(opened, 2, "\(link)")
+            let paces = pass(600, world, monitor) { at in if at.truncatingRemainder(dividingBy: 60) < 20 { world.lastKeyAt = world.time } }
+            XCTAssertEqual([looks.opened, log.lines.withLock { $0.count }], [opened, lines], "\(link)")
+            XCTAssertEqual(paces, ["item"])
+            XCTAssertGreaterThan(try XCTUnwrap(monitor.menuSnapshot().age), 599, "and the menu knows how old it is")
+            world.time += 5
+            open(monitor, isAgain: true)
+            XCTAssertEqual(looks.opened, opened + 1, "after a write")
+            XCTAssertLessThan(try XCTUnwrap(monitor.menuSnapshot().age), 1)
+            // Nor does the log list when the keyboard goes to sleep under a menu that was left open.
+            let after = log.lines.withLock { $0.count }
+            world.place = .absent
+            _ = pass(60, world, monitor)
+            XCTAssertEqual(log.lines.withLock { $0.count }, after)
+        }
+    }
+
     /// What goes wrong is written also when nobody looks.
     func testAFailureIsWrittenWithOnlyTheItem() {
         let (world, _, monitor, log) = itemAlone()
@@ -749,25 +861,25 @@ final class MenuBarTests: XCTestCase {
         let (world, looks, monitor, _) = itemAlone()
         _ = pass(20, world, monitor)
         XCTAssertEqual(world.requests.map(\.read), [.battery])
-        XCTAssertFalse(monitor.menuSnapshot().isFresh)
+        XCTAssertFalse((monitor.menuSnapshot().age != nil))
         open(monitor)
         XCTAssertEqual(world.requests.map(\.read), [.battery, .battery, .config])
-        XCTAssertTrue(monitor.menuSnapshot().isFresh)
+        XCTAssertTrue((monitor.menuSnapshot().age != nil))
         monitor.menuClosed()
         // Twice in a row, and later.
         world.time += 4 // in seconds and not by the constant: five are allowed
         open(monitor)
-        XCTAssertEqual([looks.opened, monitor.menuSnapshot().isFresh ? 1 : 0], [2, 1])
+        XCTAssertEqual([looks.opened, (monitor.menuSnapshot().age != nil) ? 1 : 0], [2, 1])
         monitor.menuClosed()
         world.time += 2
         world.isKeyHeld = true
         open(monitor)
-        XCTAssertEqual([looks.opened, monitor.menuSnapshot().isFresh ? 1 : 0], [2, 0], "older than that: not by what is known")
+        XCTAssertEqual([looks.opened, (monitor.menuSnapshot().age != nil) ? 1 : 0], [2, 0], "older than that: not by what is known")
         XCTAssertTrue(monitor.menuSnapshot().state.isReading, "it waits for the keys, and says that it is coming")
         XCTAssertEqual(monitor.queue.sync { monitor.pace }, .fast, "somebody waits")
         world.isKeyHeld = false
         _ = pass(3, world, monitor)
-        XCTAssertEqual([looks.opened, monitor.menuSnapshot().isFresh ? 1 : 0], [3, 1])
+        XCTAssertEqual([looks.opened, (monitor.menuSnapshot().age != nil) ? 1 : 0], [3, 1])
         // A key since: what it changed on the keyboard is not known.
         monitor.menuClosed()
         world.lastKeyAt = world.time
@@ -777,7 +889,7 @@ final class MenuBarTests: XCTestCase {
         // After a write, and when it is open for long, nothing earlier counts.
         world.time += 3
         open(monitor, isAgain: true)
-        XCTAssertEqual([looks.opened, monitor.menuSnapshot().isFresh ? 1 : 0], [5, 1])
+        XCTAssertEqual([looks.opened, (monitor.menuSnapshot().age != nil) ? 1 : 0], [5, 1])
         // Closed before the keys were at rest: nothing is read for it any more.
         monitor.menuClosed()
         world.time += 60
@@ -795,14 +907,14 @@ final class MenuBarTests: XCTestCase {
             for (seconds, reads) in [(30.0, 2), (4, 2), (6, 3), (59, 4)] {
                 world.time += seconds
                 open(monitor)
-                XCTAssertEqual([looks.opened, monitor.menuSnapshot().isFresh ? 1 : 0], [reads, 1], "\(seconds) s later")
+                XCTAssertEqual([looks.opened, (monitor.menuSnapshot().age != nil) ? 1 : 0], [reads, 1], "\(seconds) s later")
                 monitor.menuClosed()
             }
         }
         // A keyboard that does not answer is asked once, and what was known does not become fresh.
         world.isSilent = true
         open(monitor)
-        XCTAssertEqual([looks.opened, monitor.menuSnapshot().isFresh ? 1 : 0, monitor.menuSnapshot().state.isReading ? 1 : 0], [6, 0, 0])
+        XCTAssertEqual([looks.opened, (monitor.menuSnapshot().age != nil) ? 1 : 0, monitor.menuSnapshot().state.isReading ? 1 : 0], [6, 0, 0])
         _ = pass(20, world, monitor)
         XCTAssertEqual(looks.opened, 6)
         for (name, change) in [
