@@ -26,6 +26,12 @@ final class ActivityMonitor: NSObject {
         activity.areScreensAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
     }
 
+    /// The window is gone for good.
+    func stop() {
+        NotificationCenter.default.removeObserver(self)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+    }
+
     /// Reports the current state again, for a page that has just loaded.
     func report() {
         isPaused = nil

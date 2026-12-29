@@ -4,7 +4,7 @@
 battery and the OS mode, and adjust the keyboard's settings from a window, without memorising a
 single Fn shortcut.
 
-![macOS 26](https://img.shields.io/badge/macOS-26-black) ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange) ![Version 0.15.2](https://img.shields.io/badge/version-0.15.2-blue) ![MIT licence](https://img.shields.io/badge/licence-MIT-green) ![Unofficial](https://img.shields.io/badge/LEOBOG-unofficial-lightgrey)
+![macOS 26](https://img.shields.io/badge/macOS-26-black) ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange) ![Version 0.16.0](https://img.shields.io/badge/version-0.16.0-blue) ![MIT licence](https://img.shields.io/badge/licence-MIT-green) ![Unofficial](https://img.shields.io/badge/LEOBOG-unofficial-lightgrey)
 
 **English** · [Tiếng Việt](README.vi.md)
 
@@ -31,6 +31,7 @@ This app puts all of it in one window, in English and Vietnamese.
 | **Status at a glance** | The link in use, the battery level, and whether the keyboard is in Mac, Windows, Android or iOS mode. |
 | **Keyboard settings** | Sleep timer and what the knob controls. Key debounce is shown, not yet changed. |
 | **Backups** | Before every change over the cable the old settings are saved on the Mac. The original is kept for good; any backup can be restored. |
+| **Menu bar, if you want it** | Off by default. With it on, closing the window leaves an icon with the battery, the effects and the brightness; the app can also ask macOS to open it at login. |
 | **Shortcut reference** | A searchable map of every Fn shortcut: pick a task and the keys light up, or press a key to see what it does. |
 | **Setup guide** | A first-run guide for connecting, calibrating, backing up and granting the one macOS permission the app needs. |
 
@@ -117,7 +118,7 @@ git clone https://github.com/takvirus/hi75c-pro-mac.git
 cd hi75c-pro-mac/hi75c-driver && Scripts/make-app.sh
 ```
 
-The script writes `dist/Hi75C Pro.app`. Move it to Applications and open it; the setup guide takes
+The script writes `dist/build.noindex/Hi75C Pro.app`. Move it to Applications and open it; the setup guide takes
 it from there.
 
 For the 2.4G receiver and Bluetooth the app needs **Input Monitoring** (System Settings → Privacy &

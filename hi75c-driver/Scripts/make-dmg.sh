@@ -1,5 +1,5 @@
 #!/bin/bash
-# Packs dist/Hi75C Pro.app into dist/Hi75C-Pro-<version>.dmg, with a link to /Applications, the
+# Packs dist/build.noindex/Hi75C Pro.app into dist/Hi75C-Pro-<version>.dmg, with a link to /Applications, the
 # guides of the folder Guides and the notices of the libraries and icons used. Safe to run again: the image is made in a scratch folder, mounted
 # read-only and compared, and only then put into dist. Never runs or installs the app.
 set -euo pipefail
@@ -8,7 +8,7 @@ trap 'echo "error: make-dmg.sh stopped at line $LINENO" >&2' ERR
 package="$(cd "$(dirname "$0")/.." && pwd)"
 dist="$(cd "$package/.." && pwd)/dist"
 name="Hi75C Pro"
-app="$dist/$name.app"
+app="$dist/build.noindex/$name.app"
 notices="THIRD-PARTY-NOTICES.md"
 
 fail() { echo "error: $*" >&2; exit 1; }
@@ -30,7 +30,7 @@ fi
 version="$(sed -n 's/^ *static let version = "\([0-9][0-9.]*\)"$/\1/p' "$package/Sources/Hi75Core/Storage.swift")"
 [[ -d "$app" ]] || fail "there is no $app; run make-app.sh first"
 built="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
-[[ -n "$version" && "$built" == "$version" ]] || fail "the app in dist is $built, the sources are $version; run make-app.sh first"
+[[ -n "$version" && "$built" == "$version" ]] || fail "$app is $built, the sources are $version; run make-app.sh first"
 codesign --verify --deep --strict "$app" || fail "the signature of the app does not hold"
 require_no_paths "$app" "$checkout"
 app_files=$scan_files
@@ -69,7 +69,7 @@ found="$(cd "$mount" && find . -mindepth 1 -maxdepth 1 ! -name '.*' | wc -l | tr
 [[ "$found" == 5 ]] || fail "expected 5 things in the image, found $found"
 [[ "$(readlink "$mount/Applications")" == /Applications ]] || fail "the link to /Applications is wrong"
 codesign --verify --deep --strict "$mount/$name.app" || fail "the signature does not hold in the image"
-diff -r "$app" "$mount/$name.app" || fail "the app in the image is not the one in dist"
+diff -r "$app" "$mount/$name.app" || fail "the app in the image is not $app"
 for guide in "$stage"/*.txt; do
     cmp "$guide" "$mount/$(basename "$guide")" || fail "a guide differs"
     grep -q "$version" "$mount/$(basename "$guide")" || fail "a guide does not say $version"

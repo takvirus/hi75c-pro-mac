@@ -1,11 +1,12 @@
 #!/bin/bash
-# Builds dist/Hi75C Pro.app. Safe to run again: the app is put together in a scratch folder and
+# Builds dist/build.noindex/Hi75C Pro.app. Spotlight looks into no folder with such a name, so the app
+# in Applications stays the only one it finds. Safe to run again: the app is put together in a scratch folder and
 # replaces the old one only after every check has passed. Never runs the app or hi75ctl.
 set -euo pipefail
 trap 'echo "error: make-app.sh stopped at line $LINENO" >&2' ERR
 
 package="$(cd "$(dirname "$0")/.." && pwd)"
-dist="$(cd "$package/.." && pwd)/dist"
+dist="$(cd "$package/.." && pwd)/dist/build.noindex"
 name="Hi75C Pro"
 bundle_id="local.hi75c.pro"
 libusb="libusb-1.0.0.dylib"
@@ -123,6 +124,9 @@ echo "Paths of this machine: none in $scan_files files; the scan does find them 
 mkdir -p "$dist"
 rm -rf "$dist/$name.app"
 mv "$app" "$dist/$name.app"
+# Builds before 0.16 put it here, where Spotlight shows it as a second app.
+left_over="$(dirname "$dist")/$name.app"
+rm -rf "$left_over"
 codesign --verify --deep --strict "$dist/$name.app"
 echo "== Done: $dist/$name.app"
 echo "Files in Resources/ui: $(find "$dist/$name.app/Contents/Resources/ui" -type f | wc -l | tr -d ' ')"

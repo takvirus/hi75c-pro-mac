@@ -466,8 +466,8 @@
   const call = bridge.call;
   const TABS = ['light', 'keyboard', 'shortcuts', 'lab']; // the last one is hidden until asked for; see labShown
   // What a tab consists of, and where each part goes.
-  const PARTS = { light: ['light'], keyboard: ['keyboard', 'wireless', 'backups'], shortcuts: [], lab: ['lab'] };
-  const PLACES = { light: 'panel-light', keyboard: 'keyboard-view', wireless: 'wireless-view', backups: 'backups-view', lab: 'panel-lab' };
+  const PARTS = { light: ['light'], keyboard: ['keyboard', 'wireless', 'app', 'backups'], shortcuts: [], lab: ['lab'] };
+  const PLACES = { light: 'panel-light', keyboard: 'keyboard-view', wireless: 'wireless-view', app: 'app-view', backups: 'backups-view', lab: 'panel-lab' };
 
   const $ = (id) => document.getElementById(id);
 
@@ -485,6 +485,11 @@
     nextAir: null, // the newest change picked while one is being written over Bluetooth
     airSeen: null, // the time of the last change once something was picked after it that needed no write
     censusError: null, // the last button of the many reads that failed
+    own: null, // last appState result: the choices about the app itself; see refreshOwn
+    choosing: null, // the switch of these that is being set: 'menuBar' or 'login'
+    ownError: null, // { of, text }: the one of them that failed
+    isWrittenElsewhere: false, // a change chosen in the menu bar is being written
+    isChoiceDropped: false, // something was chosen meanwhile, and is not sent; until the next choice
     // What the page has asked for without the cable: `busy` is a key of ERROR_PLACES.
     receiver: { busy: null, wanted: null, saved: false },
     busyNote: null, // set while another program is using the keyboard
@@ -744,7 +749,7 @@
   const areBackupsOpen = () => (app.areBackupsOpen === null ? isSentToBackups() : app.areBackupsOpen);
   const isUsable = () => isWired() && app.status.model === FX.SUPPORTED_MODEL;
   const isSetupOpen = () => app.setup.step !== null;
-  const isWriting = () => Boolean((app.queue && app.queue.inflight) || (app.setting && app.setting.busy) || (app.colours && app.colours.busy) || app.receiver.busy);
+  const isWriting = () => Boolean((app.queue && app.queue.inflight) || (app.setting && app.setting.busy) || (app.colours && app.colours.busy) || app.receiver.busy || app.isWrittenElsewhere);
 
   // Built field by field: native JSON does not promise a stable key order.
   const calibrationKey = (c) => (c ? [c.slotBase, c.brightnessMax, c.speedFasterIsHigher, c.measuredAt].join('|') : 'none');
@@ -853,11 +858,20 @@
   // Where the error of each is told.
   const ERROR_PLACES = { lighting: 'wirelessError', switch: 'labError', bluetooth: 'bluetoothError', air: 'wirelessError', airSwitch: 'airError' };
 
+  /* Asked with every choice. While the menu writes, what the page shows may be out of date: the choice is
+     dropped, and the page says so. */
+  function isFree() {
+    app.isChoiceDropped = app.isWrittenElsewhere;
+    if (app.isChoiceDropped) render();
+    return !app.isWrittenElsewhere;
+  }
+  const isRefused = () => !isFree() || isWriting();
+
   /* Everything that is written without the cable, or allows it, goes through here: one at a time.
      `ask` makes the call. Returns the message of the error, or null. The app says itself what the
      keyboard holds after a failure, so only the numbers are read again. */
   async function askReceiver(busy, ask, wanted = null) {
-    if (isWriting()) return null;
+    if (isRefused()) return null;
     let failure = null;
     app.receiver = { busy, wanted, saved: false };
     for (const place of Object.values(ERROR_PLACES)) app[place] = null;
@@ -943,7 +957,7 @@
     if ((field === 'effectId' ? effectId : slot[field]) === value) return;
     const patch = field === 'effectId' ? { effectId: value } : { effectId, [field]: value };
     if (app.receiver.busy !== 'air') {
-      if (!isWriting()) writeOverBluetooth(patch);
+      if (!isRefused()) writeOverBluetooth(patch);
       return;
     }
     app.nextAir = app.nextAir && app.nextAir.effectId === patch.effectId ? { ...app.nextAir, ...patch } : patch;
@@ -1009,12 +1023,12 @@
     }
   }
 
-  const pick = (field) => (value) => dispatch({ type: 'intent', field, value });
+  const pick = (field) => (value) => { if (isFree()) dispatch({ type: 'intent', field, value }); };
 
   /* Every write of a colour goes through here: one at a time, and none while another write runs.
      `write` makes the call. Returns the error, or null when it went well or no longer matters. */
   async function writeColours(write) {
-    if (isWriting()) return null;
+    if (isRefused()) return null;
     const { epoch } = app;
     let failure = null;
     app.colours = { busy: true, saved: false, error: null };
@@ -1044,10 +1058,11 @@
   const SETTING_METHODS = { sleepTimer: 'setSleepTimer', knobMode: 'setKnobMode' };
 
   const pickSetting = (name) => (value) => {
+    if (!isFree()) return;
     const waiting = { ...(app.setting && app.setting.waiting), [name]: value };
     const isBusy = Boolean(app.setting && app.setting.busy);
     app.setting = isBusy ? { ...app.setting, waiting } : { waiting, busy: null, saved: null, error: null };
-    if (!isBusy) sendSettings();
+    if (isBusy) render(); else sendSettings();
   };
 
   // What the controls show: what the user has asked for, else what the keyboard holds.
@@ -1094,6 +1109,8 @@
 
   window.hi75Event = (event) => {
     if (event && event.type === 'setup') openSetup();
+    if (event && event.type === 'writing') setWrittenElsewhere(event.isOn);
+    if (event && event.type === 'active') refreshOwn(); // perhaps from System Settings
     if (!event || event.type !== 'connection') return;
     if (event.connection !== 'wired' && app.status) {
       setStatus({ ...app.status, connection: 'none' });
@@ -1101,6 +1118,40 @@
     }
     app.statusSeq += 1;
     refresh();
+  };
+
+  // The menu of the item in the menu bar writes, or is done. Then what it wrote is asked for at once.
+  function setWrittenElsewhere(isOn) {
+    if (app.isWrittenElsewhere === isOn) return;
+    app.isWrittenElsewhere = isOn;
+    app.writes += 1; // a read that is on its way may be from before
+    render();
+    if (!isOn) refresh();
+  }
+
+  /* What the menu must not write into: a choice that is not sent yet, the calibration, and a dialog that
+     asks about what the keyboard holds. The app is told when that begins and when it ends. */
+  const HOLDING_DIALOGS = ['restore-dialog', 'colours-dialog', 'bluetooth-run-dialog'];
+  const isHolding = () => Boolean((app.queue && app.queue.pending.length > 0) || app.nextAir || app.wizard
+    || (app.setting && Object.keys(app.setting.waiting).length > 0) || HOLDING_DIALOGS.some((id) => $(id).open));
+  let toldHolding = false;
+
+  // After what is running now: a choice that has waited is sent before the app hears that none waits.
+  function tellHolding() {
+    if (isHolding() === toldHolding) return;
+    Promise.resolve().then(() => {
+      if (isHolding() === toldHolding) return;
+      toldHolding = !toldHolding;
+      call('pageBusy', { isOn: toldHolding }).catch(() => {});
+    });
+  }
+
+  /* The app asks this before it lets go of the page: a choice made during a write is still here, and
+     nowhere else. Looked at once more afterwards, because what ends one write may begin the next. */
+  window.hi75Settled = async () => {
+    const isSettled = () => !isWriting() && !app.nextAir;
+    while (!isSettled()) await until(isSettled);
+    return true;
   };
 
   // When the page is seen again, the listener at the end of this file asks at once; this goes on from there.
@@ -2009,6 +2060,80 @@
     return { el: h('div', { class: 'lab' }, parts.map((part) => part.el)), update() { for (const part of parts) part.update(); } };
   }
 
+  /* The app itself: an item in the menu bar, and opening at login, which is there only with it. The
+     switches show what the app and macOS say, not what was asked for. */
+  const OWN_SWITCHES = { menuBar: 'appSetMenuBar', login: 'appSetOpenAtLogin' };
+
+  /* macOS is asked about the login each time: when the section comes into view, when the user comes back
+     to the app with it in view, and after a switch. Not by the clock. */
+  async function refreshOwn() {
+    if (isSetupOpen() || app.tab !== 'keyboard' || app.choosing) return;
+    try {
+      const own = await call('appState');
+      if (app.choosing) return;
+      app.own = own;
+    } catch {
+      return; // the next time
+    }
+    render();
+  }
+
+  async function setOwn(name, isOn) {
+    if (app.choosing) return;
+    app.choosing = name;
+    app.ownError = null;
+    render();
+    let own = null;
+    try {
+      own = await call(OWN_SWITCHES[name], { isOn });
+    } catch (error) {
+      app.ownError = { of: name, text: error.message };
+    }
+    app.choosing = null;
+    if (own) app.own = own;
+    render();
+    if (!own) await refreshOwn(); // what it is now
+  }
+
+  const isLoginOn = () => app.own.openAtLogin === 'on'; // waiting for the user, macOS does not open it
+
+  function loginText({ keepInMenuBar, openAtLogin, isOpenAtLoginWanted }) {
+    if (!keepInMenuBar) return openAtLogin === 'on' ? t('app.login.alone') : t('app.login.needsMenuBar');
+    if (openAtLogin === 'needs_approval') return t('app.login.needsApproval');
+    return ['off', 'not_found'].includes(openAtLogin) && isOpenAtLoginWanted ? t('app.login.gone') : '';
+  }
+
+  function appView() {
+    const part = (name, title, what, isOn) => {
+      const isAllowed = h('span', { class: 'switch-state', id: `app-${name}-state` });
+      const toggle = button(`app-${name}`, [h('span', { class: 'switch-mark', 'aria-hidden': 'true' }), h('span', {}, title), isAllowed], () => setOwn(name, !isOn()), { class: 'btn switch', role: 'switch', 'aria-checked': 'false' });
+      const error = h('p', { class: 'error', id: `app-${name}-error`, role: 'alert', hidden: true });
+      const note = h('p', { class: 'lab-link', id: `app-${name}-note`, role: 'status', hidden: true });
+      return {
+        el: h('section', { class: 'lab-part' }, h('p', {}, what), toggle, error, note),
+        update(isDisabled, text = '') {
+          setAttr(toggle, 'aria-checked', String(isOn()));
+          setProp(toggle, 'disabled', Boolean(app.choosing) || isDisabled);
+          setText(isAllowed, isOn() ? t('lab.switch.on') : t('lab.switch.off'));
+          setMessage(error, app.ownError && app.ownError.of === name ? app.ownError.text : '');
+          setMessage(note, text, icon('info'));
+        },
+      };
+    };
+    const menuBar = part('menuBar', t('app.menuBar'), t('app.menuBar.what'), () => app.own.keepInMenuBar);
+    const login = part('login', t('app.login'), t('app.login.what'), isLoginOn);
+    return {
+      el: h('div', { class: 'lab' }, menuBar.el, login.el),
+      update() {
+        // The item is where a change made in the menu is followed.
+        const isHeld = app.own.keepInMenuBar && isWriting();
+        menuBar.update(isHeld, isHeld ? t('writing') : '');
+        // macOS may open the app all the same. That can always be ended here.
+        login.update((!app.own.keepInMenuBar && !isLoginOn()) || app.own.openAtLogin === 'unavailable', loginText(app.own));
+      },
+    };
+  }
+
   function labView() {
     const bluetooth = bluetoothPart();
     const locked = h('p', { class: 'error', id: 'lab-locked', hidden: true });
@@ -2118,7 +2243,11 @@
   }
 
   async function confirmLab() {
-    if (isWriting()) return;
+    if (isRefused()) {
+      allowing.error = droppedText();
+      showLab();
+      return;
+    }
     allowing.busy = true;
     showLab();
     allowing.error = await setReceiverWrites(true);
@@ -2137,6 +2266,9 @@
     });
   }
 
+  // In a dialog, which is in front of the page.
+  const droppedText = () => (app.isWrittenElsewhere ? t('writing.dropped') : t('writing'));
+
   const allowingBluetooth = { busy: false, error: null };
 
   function showBluetoothDialog() {
@@ -2151,7 +2283,11 @@
   }
 
   async function confirmBluetooth() {
-    if (isWriting()) return;
+    if (isRefused()) {
+      allowingBluetooth.error = droppedText();
+      showBluetoothDialog();
+      return;
+    }
     allowingBluetooth.busy = true;
     showBluetoothDialog();
     allowingBluetooth.error = await setBluetoothWrites(true);
@@ -2176,7 +2312,11 @@
   }
 
   async function confirmAir() {
-    if (isWriting()) return;
+    if (isRefused()) {
+      allowingAir.error = droppedText();
+      showAirDialog();
+      return;
+    }
     allowingAir.busy = true;
     showAirDialog();
     allowingAir.error = await setBluetoothLighting(true);
@@ -2216,6 +2356,7 @@
     asked = { experiment, block, intended, packets: sent, reads };
     showRunDialog();
     $('bluetooth-run-dialog').showModal();
+    tellHolding();
   }
 
   // The dialog closes first: what comes of it is told on the page.
@@ -2470,6 +2611,7 @@
     showRestore();
     setRestoreBusy(false);
     $('restore-dialog').showModal();
+    tellHolding();
   }
 
   // The words of the dialog. Which buttons can be pressed is up to setRestoreBusy.
@@ -2490,6 +2632,11 @@
   }
 
   async function confirmRestore() {
+    if (isRefused()) {
+      restoring.error = droppedText();
+      showRestore();
+      return;
+    }
     const { epoch } = app;
     const { backup } = restoring;
     restoring.error = null;
@@ -2523,6 +2670,7 @@
     returning.error = null;
     setColoursBusy(false);
     $('colours-dialog').showModal();
+    tellHolding();
   }
 
   function showColours() {
@@ -2538,7 +2686,11 @@
   }
 
   async function confirmColours() {
-    if (isWriting()) return;
+    if (isRefused()) {
+      returning.error = droppedText();
+      showColours();
+      return;
+    }
     returning.error = null;
     app.coloursRestored = null;
     setColoursBusy(true);
@@ -2977,6 +3129,7 @@
 
   // Null: the part is not there. The first of a tab always is.
   function choosePart(part) {
+    if (part === 'app') return app.own && ['app', appView]; // whatever the keyboard is doing
     if (!['wireless', 'backups'].includes(part)) return chooseView(part);
     if (app.statusError || !app.status) return null;
     if (part === 'wireless') return app.lab && ['wireless', wirelessSection];
@@ -3018,6 +3171,7 @@
   function render() {
     drawPage();
     lookAgain();
+    tellHolding();
   }
 
   function drawPage() {
@@ -3027,7 +3181,7 @@
     renderOsMode();
     renderWireless();
     renderSetup();
-    const note = app.busyNote || app.languageError || app.setupError;
+    const note = app.isChoiceDropped ? t('writing.dropped') : app.isWrittenElsewhere ? t('writing.menu') : app.busyNote || app.languageError || app.setupError;
     setMessage($('busy-note'), isSetupOpen() ? '' : note, icon(LEVELS.attention.icon));
     if (isSetupOpen()) return;
     if (app.tab === 'keyboard') loadOpenedBackups();
@@ -3117,6 +3271,7 @@
     app.areBackupsLoaded = false;
     app.tab = tab;
     app.languageError = null; // it has been read
+    app.isChoiceDropped = false;
     app.receiver.saved = false;
     for (const t of TABS) {
       const isCurrent = t === tab;
@@ -3130,6 +3285,7 @@
     render();
     if (tab === 'lab' || tab === 'keyboard') refresh(); // what the parts show is only asked for there
     else refreshReading();
+    refreshOwn();
   }
 
   function bindTabs() {
@@ -3236,6 +3392,7 @@
   bindColoursDialog();
   bindLabDialog();
   bindBluetoothDialogs();
+  for (const id of HOLDING_DIALOGS) $(id).addEventListener('close', tellHolding);
   $('wireless-refresh').addEventListener('click', rereadWireless);
   $('wireless-allow').addEventListener('click', () => { const ask = isWireless() && askToAllow(app.wireless); if (ask) ask.open(); });
   $('wireless-backups').addEventListener('click', openBackups);

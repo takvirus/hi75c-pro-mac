@@ -150,13 +150,17 @@ final class WirelessTests: XCTestCase {
         let idle = State(isVisible: true, presence: .bluetooth, access: .granted)
         let flags: [String: (change: (inout State) -> Void, pace: WirelessMonitor.Pace)] = [
             "isVisible": ({ $0.isVisible.toggle() }, .none),
+            "hasItem": ({ $0.hasItem.toggle() }, .slow), // the window asks for more than that
             "isStopped": ({ $0.isStopped.toggle() }, .none),
             "isFirstReadDue": ({ $0.isFirstReadDue.toggle() }, .fast),
+            "isBatteryDue": ({ $0.isBatteryDue.toggle() }, .slow), // for the item alone, and that waits for its own look
+            "isMenuOpen": ({ $0.isMenuOpen.toggle() }, .fast), // and nothing was read for it yet
+            "isMenuReadOver": ({ $0.isMenuReadOver.toggle() }, .slow),
             "isAskedFor": ({ $0.isAskedFor.toggle() }, .fast),
             "isReading": ({ $0.isReading.toggle() }, .fast),
             "writes": ({ $0.writes += 1 }, .fast),
         ]
-        let facts: Set = ["presence", "access", "lastRead", "battery", "config", "receiverRead", "receiverBlock"]
+        let facts: Set = ["freshSince", "settingsReadAt", "presence", "access", "lastRead", "battery", "config", "receiverRead", "receiverBlock"]
         let properties = Mirror(reflecting: idle).children.map { (name: $0.label ?? "?", value: $0.value) }
         XCTAssertEqual(Set(properties.map(\.name)), facts.union(flags.keys), "a property nobody decided the pace for")
         for (name, value) in properties where value is Bool || value is Int {
@@ -172,11 +176,29 @@ final class WirelessTests: XCTestCase {
             XCTAssertEqual(changed, [name], "control: this and nothing else is changed")
             XCTAssertEqual(WirelessMonitor.pace(for: state, hasCensus: false), flag.pace, name)
             // Nothing makes up for a page that nobody sees, or an app that is closing.
-            for hide in [{ $0.isVisible = false }, { $0.isStopped = true }] as [(inout State) -> Void] {
+            for hide in [{ ($0.isVisible, $0.hasItem) = (false, false) }, { $0.isStopped = true }] as [(inout State) -> Void] {
                 var hidden = state
                 hide(&hidden)
-                if name != "isVisible" { XCTAssertEqual(WirelessMonitor.pace(for: hidden, hasCensus: true), .none, name) }
+                if !["isVisible", "hasItem"].contains(name) { XCTAssertEqual(WirelessMonitor.pace(for: hidden, hasCensus: true), .none, name) }
             }
+        }
+        // With only the item in the menu bar: what the user has asked for is as urgent, and all else can
+        // wait, the first read as well: the keyboard wakes a hundred times a day.
+        for watcher in WirelessMonitor.Watcher.allCases {
+            let state = State(isVisible: watcher == .window, hasItem: watcher != .nobody, presence: .bluetooth, access: .granted)
+            XCTAssertEqual(state.watcher, watcher)
+            let idlePace: WirelessMonitor.Pace = switch watcher { case .window: .slow; case .item: .item; case .nobody: .none }
+            XCTAssertEqual(WirelessMonitor.pace(for: state, hasCensus: false), idlePace, "\(watcher)")
+            XCTAssertEqual(WirelessMonitor.pace(for: state, hasCensus: true), watcher == .nobody ? .none : .fast, "\(watcher)")
+            for (name, flag) in flags where flag.pace == .fast {
+                var pending = state
+                flag.change(&pending)
+                let isPatient = watcher == .item && name == "isFirstReadDue"
+                XCTAssertEqual(WirelessMonitor.pace(for: pending, hasCensus: false), watcher == .nobody ? .none : isPatient ? .item : .fast, "\(watcher), \(name)")
+            }
+            var stopped = state
+            stopped.isStopped = true
+            XCTAssertEqual([stopped.watcher, State(isVisible: watcher == .window).watcher], [.nobody, watcher == .window ? .window : .nobody])
         }
         // Without the permission there is nothing to be fast for, although the first read is due.
         for presence in [nil, .wired, .absent, .bluetooth, .receiver] as [WirelessPresence?] {
@@ -196,15 +218,20 @@ final class WirelessTests: XCTestCase {
         XCTAssertEqual(Mirror(reflecting: monitor).children.compactMap(\.label), [
             "link", "desk", "keys", "log", "uptime", "date", "chance", "queue", "lock",
             "state", "census", // these two are what `pace(for:hasCensus:)` takes
-            "lastStart", "lastEnd", "lastAccessCheck", "connection", "isWaitNoted", "timer", "pace", "hasTimer",
+            "lastStart", "lastEnd", "lastAccessCheck", "connection",
+            "lastBattery", "notedAccess", // what is shown again, and what the log was told
+            "isWaitNoted", "timer", "pace", "hasTimer",
+            "onChange", "told", // whom to tell, and what they were told
         ])
     }
 
     /// `BluetoothDesk` no longer trusts what it read over the receiver after a longer gap between two looks.
     func testThePacesAreCloseEnoughForTheDesk() {
-        XCTAssertEqual(WirelessMonitor.Pace.allCases.map(\.interval), [nil, 2, 0.5])
-        XCTAssertEqual(WirelessMonitor.Pace.allCases.map(\.leeway), [0, 0.4, 0.1])
-        for pace in WirelessMonitor.Pace.allCases {
+        XCTAssertEqual(WirelessMonitor.Pace.allCases.map(\.interval), [nil, 10, 2, 0.5])
+        XCTAssertEqual(WirelessMonitor.Pace.allCases.map(\.leeway), [0, 2, 0.4, 0.1])
+        // Not that of the item: what it then no longer trusts serves the experiments of the lab, which are
+        // in a window, and where it was looked at closely again; see `testTheItemDoesNotLockTheLighting`.
+        for pace in WirelessMonitor.Pace.allCases where pace != .item {
             XCTAssertLessThan(2 * ((pace.interval ?? 0) + pace.leeway), BluetoothDesk.longestGap, "\(pace): two looks")
         }
     }
@@ -753,11 +780,14 @@ final class WirelessTests: XCTestCase {
     private final class Box: @unchecked Sendable { var reply: BridgeService.Reply?; var count = 0 }
 
     private func send(_ method: AppMethod, _ params: [String: Any] = [:], to service: BridgeService) -> BridgeService.Reply? {
-        let box = Box()
+        let box = Box(), done = expectation(description: "answered")
         service.submit(["method": method.rawValue, "params": params], from: BridgeSender(isMainFrame: true, scheme: "hi75", host: "app", port: 0)) {
             box.reply = $0
+            done.fulfill()
         }
-        return box.reply // these are answered at once
+        // macOS may take its time over the login items; all the others are answered at once, and not on a queue.
+        if [.appState, .appSetMenuBar, .appSetOpenAtLogin].contains(method) { wait(for: [done], timeout: 5) } else { wait(for: [done], timeout: 0) }
+        return box.reply
     }
 
     private func code(_ reply: BridgeService.Reply?) -> String? { if case .failure(let failure) = reply { failure.code } else { nil } }
@@ -801,13 +831,15 @@ final class WirelessTests: XCTestCase {
     /// What a check is let in to, and the code it gets there. The language is not the keyboard's
     /// business, and a check has nowhere to save it; here it is called without one.
     private static let answered: [AppMethod: String?] = [
-        .wirelessState: nil as String?, .labState: nil as String?, .setLanguage: "invalid_params",
+        .wirelessState: nil as String?, .labState: nil as String?, .setLanguage: "invalid_params", .appState: nil as String?,
+        .pageBusy: "invalid_params",
     ]
     /// Not let in to either, but it is not for want of a reader.
     private static let withoutReader: [AppMethod: String?] = [
         .saveSetup: "invalid_params", .reopenApp: nil as String?, .labSetWrites: "invalid_params", .labRun: "invalid_params",
         .receiverLighting: "invalid_params", .labSetBluetoothWrites: "invalid_params", .labBluetoothRun: "invalid_params",
         .labSetBluetoothLighting: "invalid_params", .bluetoothLighting: "invalid_params", .labSetShown: "invalid_params",
+        .appState: nil as String?, .appSetMenuBar: "invalid_params", .appSetOpenAtLogin: "invalid_params",
     ]
 
     /// A check gets the state, which says that there is no reader, and none of the rest.

@@ -272,6 +272,12 @@ extension Controller {
         case listBackups, backUpNow, restoreBackup
     }
 
+    /// For those who count the writes. A method that does not exist changes nothing.
+    public static func changesKeyboard(_ method: String) -> Bool { Method(rawValue: method)?.changesKeyboard ?? false }
+
+    /// What a change of the lighting over the cable is called; the page and the menu ask for the same one.
+    public static let lightingMethod = Method.setLighting.rawValue
+
     /// Runs the method called `method`. `paramsJSON` is a JSON object; empty data means `{}`.
     public func handle(method: String, paramsJSON: Data) throws -> Data {
         guard let method = Method(rawValue: method) else { throw Hi75Error.unknownMethod(method) }
@@ -338,5 +344,15 @@ extension Controller {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return try encoder.encode(value)
+    }
+}
+
+extension Controller.Method {
+    /// Whether it may write to the keyboard. A method that is added has to say so.
+    var changesKeyboard: Bool {
+        switch self {
+        case .setLighting, .setSleepTimer, .setKnobMode, .setPaletteColour, .resetPaletteColour, .restorePalette, .restoreBackup: true
+        case .status, .readState, .snapshot, .calibrationAnalyze, .calibrationSave, .listBackups, .backUpNow: false
+        }
     }
 }

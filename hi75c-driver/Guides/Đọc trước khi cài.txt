@@ -49,13 +49,24 @@ và khôi phục bản sao lưu.
 
 Khi không cắm dây, macOS đòi quyền "Giám sát đầu vào". Ứng dụng chỉ xin
 khi bạn bấm nút "Xin quyền". Cho quyền xong mà ứng dụng chưa nhận ra thì
-thoát rồi mở lại.
+thoát rồi mở lại: menu Hi75C Pro > "Thoát Hi75C Pro".
 
-Cài bản mới đè lên bản cũ thì phải cho quyền lại: trong danh sách Giám sát
-đầu vào, chọn Hi75C Pro, bấm dấu − để bỏ, rồi bấm dấu + để thêm lại.
+Trước khi cài bản mới đè lên bản cũ, hãy thoát ứng dụng. Nếu có biểu tượng
+trên thanh menu thì đóng cửa sổ là chưa đủ: chọn "Thoát Hi75C Pro" trong
+menu của biểu tượng đó trước. Cài xong phải cho quyền lại: trong danh sách
+Giám sát đầu vào, chọn Hi75C Pro, bấm dấu − để bỏ, rồi bấm dấu + để thêm lại.
 
 Ứng dụng không ghi lại và không gửi đi phím bạn gõ. Nó chỉ dùng kênh
 riêng của bàn phím dành cho trạng thái và cài đặt.
+
+
+THANH MENU
+Đóng cửa sổ là thoát ứng dụng. Nếu muốn có ứng dụng sẵn bên cạnh, hãy bật
+"Giữ trên thanh menu" ở mục "Ứng dụng" của thẻ "Bàn phím". Khi đó đóng cửa
+sổ vẫn còn biểu tượng trên thanh menu để xem pin, đổi hiệu ứng và độ sáng;
+muốn thoát thì chọn "Thoát Hi75C Pro" trong menu đó. "Mở khi đăng nhập"
+cũng nằm ở mục này: ứng dụng nhờ macOS mở khi bạn đăng nhập, và công tắc
+cho biết macOS có nhận hay không. Lúc đầu cả hai đều tắt.
 
 
 SAO LƯU
@@ -70,5 +81,6 @@ lần đầu, và các bản bạn tự sao lưu. Trong các bản tự động,
 
 
 GỠ
-Kéo "Hi75C Pro" trong Applications vào Thùng rác. Muốn xoá cả dữ liệu thì
+Nếu đã bật "Mở khi đăng nhập" thì tắt đi trước. Sau đó thoát ứng dụng rồi
+kéo "Hi75C Pro" trong Applications vào Thùng rác. Muốn xoá cả dữ liệu thì
 xoá thêm thư mục ở mục Sao lưu phía trên.

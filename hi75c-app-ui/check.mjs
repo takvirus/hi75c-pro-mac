@@ -298,8 +298,9 @@ await check('methods: the mock has exactly those of the driver and of the app, a
   assert.deepEqual(createMockKeyboard().methods().sort(), driverMethods().sort());
   const app = withoutComments(read('app.js'));
   const [, map] = app.match(/const SETTING_METHODS = \{(.*)\};/);
-  const called = [...app.matchAll(/\bcall\('(\w+)'/g)].map((m) => m[1]).concat(quoted(map));
-  assert.equal(called.length - quoted(map).length + 1, app.match(/(?<!\.)\bcall\(/g).length, 'control: every call is read');
+  const [, own] = app.match(/const OWN_SWITCHES = \{(.*)\};/);
+  const called = [...app.matchAll(/\bcall\('(\w+)'/g)].map((m) => m[1]).concat(quoted(map), quoted(own));
+  assert.equal(called.length - quoted(map).length - quoted(own).length + 2, app.match(/(?<!\.)\bcall\(/g).length, 'control: every call is read');
   for (const method of called) assert.ok(methods.includes(method), method);
   return `${methods.length} methods, ${new Set(called).size} called by the page`;
 });
@@ -785,7 +786,7 @@ await check('queue: every write names the effect on screen, whatever control was
   // And the page has no other way to write: one place makes intents, one sends them.
   const app = read('app.js');
   const lines = (text) => app.split('\n').filter((line) => line.includes(text)).map((line) => line.trim());
-  assert.deepEqual(lines("type: 'intent'"), ["const pick = (field) => (value) => dispatch({ type: 'intent', field, value });"]);
+  assert.deepEqual(lines("type: 'intent'"), ["const pick = (field) => (value) => { if (isFree()) dispatch({ type: 'intent', field, value }); };"]);
   assert.deepEqual(lines("'setLighting'"), ["const reading = await call('setLighting', patch);"]);
   assert.deepEqual(lines('send(').filter((l) => !l.startsWith('async function')), ['if (inflight && inflight !== before) send(inflight);']);
   return `${Object.keys(values).length} controls`;
@@ -1130,7 +1131,7 @@ const walk = createWalk(isAlike);
 
 /* Loads index.html as the browser would, against a mock keyboard. Its scripts run in the order it
    names them, all but bridge.js, whose place `keyboard` takes. ours: texts the user wrote. */
-async function openPage(keyboard, { language = 'vi', ours = [], mock = null, isWalked = true, search = '' } = {}) {
+async function openPage(keyboard, { language = 'vi', ours = [], mock = null, isWalked = true, search = '', hold = () => null } = {}) {
   // A reply is a copy, like a trip through JSON would make it. Timers run only when poll() says so.
   if (isWalked) walking.pages += 1;
   let timers = []; // those that wait: { id, run, ms, at }
@@ -1140,6 +1141,8 @@ async function openPage(keyboard, { language = 'vi', ours = [], mock = null, isW
   const call = async (method, params) => {
     if (isLooking) return {};
     made.calls.push(method);
+    const isFree = hold(method); // a promise: the answer has to wait for it
+    if (isFree) await isFree;
     return JSON.parse(JSON.stringify(keyboard.handle(method, params)));
   };
   const setTimer = (run, ms) => {
@@ -1184,6 +1187,7 @@ async function openPage(keyboard, { language = 'vi', ours = [], mock = null, isW
   await settle();
   return {
     $,
+    made,
     window,
     document,
     look,
@@ -1642,7 +1646,7 @@ await check('page: all colours back needs an original, asks first, and leaves th
   await toBackups(page);
   keyboard.calls.length = 0;
   await page.click('restore-colours');
-  assert.deepEqual([page.$('colours-dialog').open, keyboard.calls], [true, []], 'only asked');
+  assert.deepEqual([page.$('colours-dialog').open, keyboard.calls.filter((c) => (Array.isArray(c) ? c[0] : c) !== 'pageBusy')], [true, []], 'only asked');
   keyboard.setFailVerification(true);
   await page.click('colours-confirm');
   assert.match(page.$('colours-error').textContent, /^Chưa trả về được\. /);
@@ -1678,7 +1682,7 @@ await check('page: the keyboard tab shows what the keyboard holds, known or not,
     const text = page.$('panel-keyboard').textContent;
     for (const said of [/Bluetooth hoặc 2\.4G/, /Chưa kiểm chứng trên dòng máy này/, /Nhấn giữ núm/, /Chỉ xem\. Chưa đổi được/]) assert.match(text, said);
     const controls = page.$('panel-keyboard').all().filter((el) => el.tag === 'button').map((el) => el.id);
-    assert.deepEqual(controls, [2, 4, 10, 20, 40, 0].map((v) => `sleepTimer-${v}`).concat('knobMode-1', 'knobMode-0', 'lab-switch', 'air-switch', 'backups-toggle', 'lab-toggle'), 'no control for debounce');
+    assert.deepEqual(controls, [2, 4, 10, 20, 40, 0].map((v) => `sleepTimer-${v}`).concat('knobMode-1', 'knobMode-0', 'lab-switch', 'air-switch', 'app-menuBar', 'app-login', 'backups-toggle', 'lab-toggle'), 'no control for debounce');
     await page.click('knobMode-0'); // from an unknown mode too
     assert.equal(keyboard.bytes()[26], 0);
   }
@@ -1810,7 +1814,7 @@ await check('bluetooth: whatever is clicked on any tab in any state, no driver m
   const readers = ['status', 'listBackups', ...appMethods().filter((method) => !writers.includes(method))];
   assert.ok(driverMethods().includes('setLighting') && !readers.includes('setLighting'), 'control: there is something to call');
   // What may be pressed; an element that is not listed here has to be disabled.
-  const allowed = ['wireless-ask', 'wireless-settings', 'backups-setup', 'backup-older', 'bluetooth-switch', 'air-switch', 'backups-toggle', 'lab-toggle'];
+  const allowed = ['wireless-ask', 'wireless-settings', 'backups-setup', 'backup-older', 'bluetooth-switch', 'air-switch', 'app-menuBar', 'backups-toggle', 'lab-toggle'];
   // Many reads and nothing else: to be pressed wherever the permission is there.
   const isAllowed = (el, options) => allowed.includes(el.id) || (el.id === 'census-start' && !(options.wireless && options.wireless.access));
   const states = {
@@ -1850,8 +1854,8 @@ await check('bluetooth: whatever is clicked on any tab in any state, no driver m
   }
   // Without the permission two buttons on two tabs, the guide in the backups section of every state, the older ones once,
   // the many reads in every state with the permission, and in every state the two switches for Bluetooth, the
-  // section and the link for the lab.
-  assert.ok(pressed === 2 * 2 * 2 + 5 * Object.keys(states).length + 1 + (Object.keys(states).length - 2) && disabled > 4 * FX.EFFECTS.length, `control: ${pressed}, ${disabled}`);
+  // section, the link for the lab and the switch for the menu bar.
+  assert.ok(pressed === 2 * 2 * 2 + 6 * Object.keys(states).length + 1 + (Object.keys(states).length - 2) && disabled > 4 * FX.EFFECTS.length, `control: ${pressed}, ${disabled}`);
   return `${Object.keys(states).length} states, 4 places, ${disabled} disabled controls, ${pressed} presses`;
 });
 
@@ -2152,7 +2156,7 @@ await check('receiver: while it is not allowed, or nothing was read whole, nothi
       await toPlace(page, tab);
       const before = page.keyboard.bytes();
       for (const el of page.$(tab === 'backups' ? 'backups-view' : `panel-${tab}`).all().filter((e) => ['button', 'input'].includes(e.tag))) {
-        const isFree = ['wireless-ask', 'wireless-settings', 'backups-setup', 'backup-older', 'lab-switch', 'backups-toggle', 'lab-toggle'].includes(el.id);
+        const isFree = ['wireless-ask', 'wireless-settings', 'backups-setup', 'backup-older', 'lab-switch', 'app-menuBar', 'backups-toggle', 'lab-toggle'].includes(el.id);
         assert.equal(el.disabled, !isFree, `${name}, ${tab}: ${el.id}`);
         if (el.id === 'lab-switch') continue;
         el.click(); // a stray one, too
@@ -2796,7 +2800,7 @@ await check('air: each method has one place on the page, and the switch goes on 
   ]);
   assert.deepEqual(appLines('setBluetoothLighting('), ['if (lighting.isOn) setBluetoothLighting(false);', 'allowingAir.error = await setBluetoothLighting(true);']);
   assert.deepEqual(appLines('confirmAir'), ['async function confirmAir() {', "$('air-confirm').addEventListener('click', confirmAir);"]);
-  assert.deepEqual(appLines('writeOverBluetooth('), ['if (!isWriting()) writeOverBluetooth(patch);', 'async function writeOverBluetooth(first) {']);
+  assert.deepEqual(appLines('writeOverBluetooth('), ['if (!isRefused()) writeOverBluetooth(patch);', 'async function writeOverBluetooth(first) {']);
   assert.deepEqual(appLines('goOnFromRead').slice(1), ["const goOn = button(`air-go-on-${place}`, [icon('check'), t('air.review.goOn')], goOnFromRead);"]);
   return '3 methods';
 });
@@ -2855,7 +2859,7 @@ await check('air: the four controls work from the settings the app knows, and no
   await page.click('color-3');
   assert.equal(page.keyboard.lightingWrites(), 4, 'what is there already is not asked for');
   await page.click('tab-keyboard');
-  assert.deepEqual(pressable(page, 'keyboard').map((el) => el.id), ['air-switch', 'backups-toggle', 'lab-toggle'], 'and to switch it off');
+  assert.deepEqual(pressable(page, 'keyboard').map((el) => el.id), ['air-switch', 'app-menuBar', 'backups-toggle', 'lab-toggle'], 'and to switch it off');
   // Over the receiver its own switch counts.
   toReceiver(page.keyboard);
   await page.poll();
@@ -3617,7 +3621,7 @@ await check('page: without a keyboard the backups can be read and nothing can be
       if (el.id === 'backup-now') el.click(); // a stray one
     }
     assert.ok(controls.filter((el) => /^restore-mock/.test(el.id)).length > 40, 'control: the older ones, too');
-    assert.deepEqual([...new Set(calls)].sort(), ['labState', 'listBackups', 'status', 'wirelessState'], 'nothing else is asked');
+    assert.deepEqual([...new Set(calls)].sort(), ['appState', 'labState', 'listBackups', 'status', 'wirelessState'], 'nothing else is asked');
     inner.setConnected(true);
     await page.poll();
     assert.deepEqual([page.$('backup-now').disabled, page.$('backup-locked').hidden, page.$('backup-older-list').hidden], [false, true, false]);
@@ -3987,7 +3991,7 @@ await check('setup: the moment of saving a backup is shown', async () => {
    the keyboard, nor ask for the permission, unless it is the one button that is for it. */
 await check('setup: no button of any state writes to the keyboard, and each request to the app has its own button', async () => {
   const purpose = { wirelessAskForAccess: ['setup-ask'], wirelessOpenSettings: ['setup-settings'], reopenApp: ['setup-reopen'], backUpNow: ['setup-backup'], setLanguage: ['setup-lang-vi', 'setup-lang-en'] };
-  const harmless = ['status', 'wirelessState', 'saveSetup', 'snapshot', 'calibrationAnalyze', 'calibrationSave', 'listBackups', 'readState'];
+  const harmless = ['status', 'wirelessState', 'saveSetup', 'snapshot', 'calibrationAnalyze', 'calibrationSave', 'listBackups', 'readState', 'pageBusy', 'appState'];
   const seen = new Set();
   let pressed = 0;
   for (const [step, state] of allSetupStates) {
@@ -4405,6 +4409,268 @@ await check('guides: every label they quote is one that the app, or macOS, reall
   return `${guides.length} guides, ${quotes} quotes`;
 });
 
+/* The app itself: the item in the menu bar, and what the menu does to the page. */
+
+const ownSwitches = (page) => ['app-menuBar', 'app-login'].map((id) => [page.$(id).getAttribute('aria-checked') === 'true', !page.$(id).disabled]);
+
+await check('app: the reply of the mock has the keys and the states of the driver’s, and each method has one place on the page', () => {
+  const swift = read(`${SOURCES}Hi75AppSupport/MenuBarSetting.swift`);
+  const reply = swift.slice(swift.indexOf('public struct AppStateReply'), swift.indexOf('public final class MenuBarSetting'));
+  const keys = [...reply.matchAll(/public let (\w+):/g)].map((m) => m[1]).sort();
+  assert.deepEqual(Object.keys(createMockKeyboard().handle('appState', {})).sort(), keys);
+  const states = swift.slice(swift.indexOf('enum LoginItemStatus'), swift.indexOf('public protocol LoginItem'));
+  assert.deepEqual(['on, off', 'needsApproval = "needs_approval"', 'notFound = "not_found"', 'unavailable'].map((s) => states.includes(`case ${s}`)), [true, true, true, true]);
+  const app = read('app.js');
+  for (const method of ['appState', 'appSetMenuBar', 'appSetOpenAtLogin']) assert.equal(app.split(`'${method}'`).length - 1, 1, method);
+  for (const method of ['appSetMenuBar', 'appSetOpenAtLogin']) {
+    for (const params of [{}, { isOn: 1 }, { isOn: true, x: 1 }]) assert.equal(rejection(() => createMockKeyboard().handle(method, params)).code, 'invalid_params');
+  }
+  assert.equal(rejection(() => createMockKeyboard().handle('appSetOpenAtLogin', { isOn: true })).code, 'login_needs_menu_bar');
+  return `${keys.length} keys, 3 methods`;
+});
+
+await check('app: both switches are off at first and on every way, the second only with the first, and they show what the app says', async () => {
+  let ways = 0;
+  for (const make of [createMockKeyboard, calibrated, () => { const k = calibrated(); k.setConnected(false); return k; }, airKeyboard, () => { const k = calibrated(); k.setModel('B7'); return k; }]) {
+    const keyboard = make();
+    const page = await openPage(keyboard);
+    await page.click('tab-keyboard');
+    await page.poll();
+    assert.equal(seenIn(page, 'keyboard', 'app-section'), true);
+    assert.deepEqual(ownSwitches(page), [[false, true], [false, false]]);
+    assert.match(said(page, 'app-login-note'), /Cần bật Giữ trên thanh menu trước/);
+    page.$('app-login').click(); // a stray one
+    await settled();
+    assert.deepEqual(keyboard.handle('appState', {}), { keepInMenuBar: false, openAtLogin: 'off', isOpenAtLoginWanted: false });
+    const before = [keyboard.writes(), keyboard.receiverWrites(), keyboard.lightingWrites()];
+    await page.click('app-menuBar');
+    assert.deepEqual([ownSwitches(page), said(page, 'app-login-note')], [[[true, true], [false, true]], '']);
+    await page.click('app-login');
+    assert.deepEqual(ownSwitches(page), [[true, true], [true, true]]);
+    keyboard.forgetLogin(); // in System Settings
+    await page.poll();
+    assert.deepEqual(ownSwitches(page), [[true, true], [true, true]], 'macOS is not asked by the clock');
+    page.window.hi75Event({ type: 'active' });
+    await settled();
+    page.look();
+    assert.deepEqual(ownSwitches(page), [[true, true], [false, true]]);
+    assert.match(said(page, 'app-login-note'), /macOS không còn mở/);
+    keyboard.setLoginAnswer('needs_approval');
+    await page.click('app-login');
+    assert.deepEqual(ownSwitches(page), [[true, true], [false, true]], 'as macOS has it, not as it was asked for');
+    assert.match(said(page, 'app-login-note'), /đang tắt trong Cài đặt hệ thống/);
+    keyboard.setLoginAnswer('refused');
+    await page.click('app-login');
+    assert.deepEqual([ownSwitches(page)[1], /không cho mở/.test(said(page, 'app-login-error'))], [[false, true], true]);
+    keyboard.setLoginAnswer('on');
+    await page.click('app-login');
+    assert.equal(said(page, 'app-login-error'), '');
+    await page.click('app-menuBar');
+    assert.deepEqual(ownSwitches(page), [[false, true], [false, false]], 'both go');
+    keyboard.leaveLoginOn(); // macOS did not let go of it, or the preferences were deleted
+    page.window.hi75Event({ type: 'active' });
+    await settled();
+    page.look();
+    assert.deepEqual(ownSwitches(page), [[false, true], [true, true]], 'as macOS has it, and it can be ended');
+    assert.match(said(page, 'app-login-note'), /mở cả cửa sổ/);
+    await page.click('app-login');
+    assert.deepEqual([ownSwitches(page), keyboard.handle('appState', {}).openAtLogin], [[[false, true], [false, false]], 'off'], 'without the first switch');
+    assert.deepEqual([keyboard.writes(), keyboard.receiverWrites(), keyboard.lightingWrites()], before);
+    ways += 1;
+  }
+  return `${ways} ways`;
+});
+
+// A page on each link that can write, with the calls it makes and a call that can be held.
+const WRITING = { cable: () => calibrated(), Bluetooth: () => airKeyboard(), receiver: () => { const k = airKeyboard(); k.handle('labSetWrites', { isOn: true }); toReceiver(k); return k; } };
+const WRITERS = ['setLighting', 'receiverLighting', 'bluetoothLighting', 'setSleepTimer', 'setKnobMode'];
+
+await check('app: while the menu writes the page asks for no write and says so, and right after it shows what is there now', async () => {
+  for (const [link, make] of Object.entries(WRITING)) {
+    const inner = make();
+    if (link === 'receiver') inner.handle('labSetWrites', { isOn: true });
+    const calls = [];
+    const page = await openPage({ ...inner, handle: (method, params) => { calls.push(method); return inner.handle(method, params); } });
+    await page.poll();
+    const method = { cable: 'setLighting', Bluetooth: 'bluetoothLighting', receiver: 'receiverLighting' }[link];
+    const isOn = (id) => page.$(id).getAttribute('aria-checked') === 'true';
+    assert.equal(isOn('effectId-8'), true, `${link}: control`);
+    page.window.hi75Event({ type: 'writing', isOn: true });
+    await settled();
+    assert.match(said(page, 'busy-note'), /thanh menu/, link);
+    page.look();
+    inner.handle(method, { effectId: 7 }); // what the menu wrote; the page still shows 8
+    calls.length = 0;
+    for (const id of ['brightness-2', 'effectId-5', 'speed-1']) { page.$(id).click(); await settled(); }
+    assert.deepEqual(calls.filter((name) => WRITERS.includes(name)), [], `${link}: nothing is written from what is out of date`);
+    page.window.hi75Event({ type: 'writing', isOn: false });
+    await settled();
+    await settled();
+    assert.equal(isOn('effectId-7'), true, `${link}: at once, without a poll`);
+    assert.match(said(page, 'busy-note'), /Lựa chọn vừa rồi chưa được gửi/, `${link}: what was dropped is told, also afterwards`);
+    assert.deepEqual(calls.filter((name) => WRITERS.includes(name)), [], `${link}: and not written back`);
+    await page.click('brightness-2');
+    assert.deepEqual(calls.filter((name) => WRITERS.includes(name)), [method], `${link}: control: the page writes again`);
+    assert.equal(inner.bytes()[10], 7, link);
+    assert.equal(page.$('busy-note').hidden || said(page, 'busy-note') === '', true, `${link}: until the next choice`);
+  }
+  return `${Object.keys(WRITING).length} links`;
+});
+
+await check('app: the page says it is settled only when nothing is being written and no choice waits', async () => {
+  for (const [link, make] of Object.entries({ cable: WRITING.cable, Bluetooth: WRITING.Bluetooth })) {
+    const inner = make();
+    const held = [];
+    let isHeld = false;
+    const asked = [];
+    const page = await openPage({ ...inner,
+      handle: (method, params) => {
+        if (WRITERS.includes(method)) asked.push({ ...params }); // the page's own object is of another realm
+        return inner.handle(method, params);
+      } }, { hold: (method) => (isHeld && WRITERS.includes(method) ? new Promise((resolve) => { held.push(resolve); }) : null) });
+    await page.poll();
+    assert.equal(await page.window.hi75Settled(), true, 'control: at once when nothing is going on');
+    isHeld = true;
+    page.$('effectId-7').click();
+    await settled();
+    page.$('effectId-5').click(); // waits for the first one
+    let isSettled = false;
+    await page.setHidden(true); // as when the window is closed
+    page.window.hi75Settled().then(() => { isSettled = true; });
+    await settled();
+    assert.deepEqual([held.length, isSettled], [1, false], link);
+    held.shift()();
+    await settled();
+    await settled();
+    assert.deepEqual([held.length, isSettled], [1, false], `${link}: the second choice is still to be written`);
+    held.shift()();
+    await settled();
+    await settled();
+    assert.deepEqual([asked, isSettled], [[{ effectId: 7 }, { effectId: 5 }], true], link);
+  }
+  return '2 links, 2 choices each';
+});
+
+await check('app: macOS is asked about the login when the section comes into view, after a switch and when the user is back, and not by the clock', async () => {
+  const page = await openPage(calibrated());
+  const count = () => page.made.calls.filter((name) => name === 'appState').length;
+  const during = async (act) => { const before = count(); await act(); await settled(); return count() - before; };
+  const active = () => page.window.hi75Event({ type: 'active' });
+  assert.equal(count(), 0, 'the start');
+  assert.equal(await during(active), 0, 'back, with the section out of view');
+  assert.equal(await during(() => page.click('tab-keyboard')), 1);
+  assert.equal(await during(async () => { for (let i = 0; i < 30; i += 1) await page.poll(); }), 0, 'a minute of polls');
+  assert.equal(await during(active), 1, 'back');
+  assert.equal(await during(() => page.click('app-menuBar')), 0, 'the reply of the switch says it');
+  for (const tab of ['tab-light', 'tab-shortcuts']) { assert.equal(await during(() => page.click(tab)), 0, tab); }
+  assert.equal(await during(() => page.click('tab-keyboard')), 1, 'again in view');
+  return '9 ways';
+});
+
+await check('app: every writer obeys the menu, and says in its place that the choice was not sent', async () => {
+  // The population: whatever asks for a write in app.js goes through isFree or isRefused.
+  const app = read('app.js');
+  const guards = app.split('\n').filter((line) => /\b(isFree|isRefused)\(\)/.test(line)).length;
+  assert.equal(guards, 12, `${guards} places ask`);
+  const page = await openPage(calibrated(2));
+  const elsewhere = async (isOn) => { page.window.hi75Event({ type: 'writing', isOn }); await settled(); };
+  const asked = () => page.made.calls.filter((name) => ['setLighting', 'restoreBackup', 'restorePalette', 'setSleepTimer', 'setKnobMode'].includes(name)).length;
+  await toBackups(page);
+  await page.click('restore-mock-1');
+  await elsewhere(true);
+  await page.click('restore-confirm');
+  assert.deepEqual([page.$('restore-dialog').open, asked()], [true, 0]);
+  assert.match(said(page, 'restore-error'), /menu trên thanh menu đang ghi/);
+  await elsewhere(false);
+  await page.click('restore-confirm');
+  assert.deepEqual([page.$('restore-dialog').open, asked()], [false, 1], 'control: afterwards it does');
+  await page.click('restore-colours');
+  await elsewhere(true);
+  await page.click('colours-confirm');
+  assert.deepEqual([page.$('colours-dialog').open, asked()], [true, 1]);
+  assert.match(said(page, 'colours-error'), /menu trên thanh menu đang ghi/);
+  await elsewhere(false);
+  await page.click('colours-cancel');
+  await elsewhere(true);
+  page.$(FX.SLEEP_PRESETS.map((id) => `sleepTimer-${id}`).find((id) => page.$(id).getAttribute('aria-checked') !== 'true')).click();
+  await settled();
+  assert.deepEqual([asked(), /chưa được gửi/.test(said(page, 'busy-note'))], [1, true]);
+  await elsewhere(false);
+  return `${guards} guards, 3 shown`;
+});
+
+await check('app: the item cannot be switched off while a write is under way', async () => {
+  const held = [];
+  let isHeld = false;
+  const page = await openPage(calibrated(), { hold: (method) => (isHeld && method === 'setSleepTimer' ? new Promise((resolve) => { held.push(resolve); }) : null) });
+  await page.click('tab-keyboard');
+  await page.click('app-menuBar');
+  assert.equal(page.$('app-menuBar').disabled, false, 'control');
+  isHeld = true;
+  const other = FX.SLEEP_PRESETS.map((id) => page.$(`sleepTimer-${id}`)).find((el) => el && el.getAttribute('aria-checked') !== 'true');
+  other.click();
+  await settled();
+  assert.deepEqual([held.length, page.$('app-menuBar').disabled, said(page, 'app-menuBar-note')], [1, true, 'Đang ghi…']);
+  held.shift()();
+  await settled();
+  await settled();
+  assert.equal(page.$('app-menuBar').disabled, false);
+  return '1 write';
+});
+
+await check('app: the page says that it is busy while a choice waits, a dialog asks or it calibrates, and not before the choice is sent', async () => {
+  const make = (inner, isHeld) => {
+    const log = [], held = [];
+    const spy = { ...inner, handle: (method, params) => inner.handle(method, params) };
+    return { log, held, open: () => openPage(spy, { hold: (method) => {
+      log.push(method);
+      return isHeld(method) ? new Promise((resolve) => { held.push(resolve); }) : null;
+    } }) };
+  };
+  let ways = 0;
+  for (const [link, writer, first, second] of [['cable', 'setLighting', 'effectId-7', 'effectId-5'], ['Bluetooth', 'bluetoothLighting', 'effectId-7', 'effectId-5'], ['cable', 'setSleepTimer', null, null]]) {
+    const inner = WRITING[link]();
+    const { log, held, open } = make(inner, (method) => method === writer);
+    const page = await open();
+    await page.poll();
+    let ids = [first, second];
+    if (!first) {
+      await page.click('tab-keyboard');
+      ids = FX.SLEEP_PRESETS.map((id) => `sleepTimer-${id}`).filter((id) => page.$(id) && page.$(id).getAttribute('aria-checked') !== 'true').slice(0, 2);
+    }
+    page.$(ids[0]).click();
+    await settled();
+    assert.equal(inner.isPageBusy(), false, `${link} ${writer}: what is being written is the app's to know`);
+    page.$(ids[1]).click();
+    await settled();
+    assert.equal(inner.isPageBusy(), true, `${link} ${writer}: one waits`);
+    log.length = 0;
+    held.shift()();
+    await settled();
+    await settled();
+    const [sent, told] = [log.indexOf(writer), log.indexOf('pageBusy')];
+    assert.ok(sent >= 0 && told > sent, `${link} ${writer}: sent first (${sent}), then told (${told})`);
+    assert.equal(inner.isPageBusy(), false);
+    held.shift()();
+    await settled();
+    ways += 1;
+  }
+  const keyboard = calibrated(2);
+  const page = await openPage(keyboard);
+  await toBackups(page);
+  for (const [opener, closer] of [['restore-mock-1', 'restore-cancel'], ['restore-colours', 'colours-cancel']]) {
+    await page.click(opener);
+    assert.equal(keyboard.isPageBusy(), true, opener);
+    await page.click(closer);
+    await settled();
+    assert.equal(keyboard.isPageBusy(), false, closer);
+    ways += 1;
+  }
+  await page.click('remeasure');
+  assert.equal(keyboard.isPageBusy(), true, 'the calibration');
+  return `${ways + 1} ways`;
+});
+
 /* Last, as it is about every page opened above. */
 await check('languages: every page above, in English, is English, and the same as before after the way back', () => {
   assert.deepEqual([...walk.problems].slice(0, 5), []);
@@ -4415,7 +4681,7 @@ await check('languages: every page above, in English, is English, and the same a
   // No effect of today is without both; and a choice that was not saved is seen in the check of the switch.
   const unreachable = ['language.notSaved', 'light.noColourOrSpeed'];
   const unseen = walk.unseen(T.TABLE).filter((key) => !key.startsWith('mock.'));
-  assert.deepEqual(unseen, unreachable, 'texts that no page showed');
+  assert.deepEqual(unseen, unreachable, `texts that no page showed: ${unseen}`);
   return `${walk.states.size} states, ${walk.said.en.size} English texts, ${accented} Vietnamese ones`;
 });
 

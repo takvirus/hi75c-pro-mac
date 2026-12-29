@@ -49,6 +49,19 @@ public enum WirelessLogEntry: Equatable, Sendable {
     /// The owner let the lighting go on from a whole read that nothing explains.
     case bluetoothReviewed
 
+    /// What an ordinary read says, and the coming and going of the keyboard. Not written for the item alone:
+    /// see `WirelessMonitor`. What went wrong, and all about a write, is not routine. An entry that is added
+    /// has to say so.
+    var isRoutine: Bool {
+        switch self {
+        case .presence, .readStarted, .postponed, .battery, .config, .bluetoothConfig, .noReply, .asleep, .configAttempt, .block, .event: true
+        case .requested(_, let status): status == 0
+        case .started, .access, .accessRequested, .notOpened, .censusRead, .censusEnded, .writeStarted, .packetSent, .packetAnswered, .labRead,
+            .writeEnded, .bluetoothWriteStarted, .bluetoothPacketSent, .bluetoothPacketAnswered, .bluetoothRead, .bluetoothWriteEnded,
+            .bluetoothReviewed: false
+        }
+    }
+
     var text: String {
         func ms(_ seconds: TimeInterval) -> String { "\(Int((seconds * 1000).rounded())) ms" }
         func status(_ value: Int32) -> String { HIDProbeReport.Status(value).name + " " + HIDProbeReport.Status(value).code }

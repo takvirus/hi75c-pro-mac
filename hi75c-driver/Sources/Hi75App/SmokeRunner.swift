@@ -18,6 +18,7 @@ final class SmokeRunner: NSObject {
     private let options: LaunchOptions.Smoke
     private let language: LanguageSetting
     private let setup: SetupSetting
+    private var keyboard: KeyboardSide!
     private var page: WebWindow!
     private var report: [String: Any] = [:]
     private var problems: [String] = []
@@ -35,7 +36,8 @@ final class SmokeRunner: NSObject {
     }
 
     func start() {
-        page = WebWindow(language: language, setup: setup, experiments: ExperimentsSetting(store: nil), smoke: (Self.errorHook, self, Self.handlerName))
+        keyboard = .check(language: language, setup: setup)
+        page = WebWindow(keyboard: keyboard, language: language, setup: setup, smoke: (Self.errorHook, self, Self.handlerName))
         if options.isSmall { page.window.setContentSize(WebWindow.smallestSize) }
         page.onLoad = { [weak self] error in
             guard let self, loadResult == nil else { return }
@@ -82,7 +84,7 @@ final class SmokeRunner: NSObject {
         report["readState"] = describe(firstReplies["readState"])
         report["readStateAskedBy"] = askedBy
 
-        report["isWirelessReaderConstructed"] = page.wireless != nil
+        report["isWirelessReaderConstructed"] = keyboard.wireless != nil
 
         await waitForTab()
         await collectFacts()
@@ -174,7 +176,7 @@ final class SmokeRunner: NSObject {
         }
         report.merge(object) { $1 }
         if object["bridgeMode"] as? String != "native" { problems.append("the page is not using the native bridge") }
-        if page.wireless != nil { problems.append("a check must not have the wireless reader") }
+        if keyboard.wireless != nil { problems.append("a check must not have the wireless reader") }
         for (method, answer) in object["labActions"] as? [String: String] ?? ["labActions": "missing"] where answer != "read_only" {
             problems.append("a check must be refused \(method), and got: \(answer)")
         }
@@ -283,7 +285,7 @@ final class SmokeRunner: NSObject {
                 .write(to: options.outputDirectory.appendingPathComponent("report.json"), options: .atomic)
         } catch { problems.append("no report: \(error)") }
         let code: Int32 = problems.isEmpty ? 0 : 1
-        page.closeBridge { exit(code) } // never in the middle of a transfer
+        keyboard.close { exit(code) } // never in the middle of a transfer
     }
 
     // MARK: Helpers

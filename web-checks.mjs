@@ -258,7 +258,11 @@ export class FakeElement {
   scrollIntoView() {}
   getBoundingClientRect() { return { top: 0, bottom: 0 }; }
   showModal() { this.open = true; }
-  close() { this.open = false; }
+  close() {
+    if (!this.open) return;
+    this.open = false;
+    if (this.listeners.close) Promise.resolve().then(this.listeners.close); // later, as in a browser
+  }
   // Everything below this element; all() leaves out what is inside something hidden.
   descendants() { return this.children.flatMap((c) => (c instanceof FakeElement ? [c, ...c.descendants()] : [])); }
   all() { return this.children.flatMap((c) => (c instanceof FakeElement && !c.hidden ? [c, ...c.all()] : [])); }

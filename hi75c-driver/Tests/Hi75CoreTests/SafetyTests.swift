@@ -356,10 +356,13 @@ final class SafetyTests: XCTestCase {
         let transport = try lines(containing: "init(").filter { $0.hasPrefix("Hi75USB/LibUSBTransport.swift") }
         XCTAssertEqual(transport, ["Hi75USB/LibUSBTransport.swift: init() throws {"], "must not be public")
         XCTAssertEqual(try lines(containing: "SystemKeyboard."), [
-            "Hi75App/AppDelegate.swift: switch InstanceLock.acquire(in: SystemKeyboard.supportDirectory) {",
+            "Hi75App/AppDelegate.swift: switch InstanceLock.acquire(in: SystemKeyboard.supportDirectory, build: build?.text ?? \"\") {",
+            // When another build had it, and has ended.
+            "Hi75App/AppDelegate.swift: if case .acquired(let lock) = InstanceLock.acquire(in: SystemKeyboard.supportDirectory, build: build?.text ?? \"\") {",
             // Taken back when the app could not be reopened.
-            "Hi75App/AppDelegate.swift: if case .acquired(let lock) = InstanceLock.acquire(in: SystemKeyboard.supportDirectory) { instanceLock = lock }",
-            "Hi75App/WebWindow.swift: controller: SystemKeyboard.controller(isCheck: smoke != nil), access: smoke == nil ? .full : .readOnly,",
+            "Hi75App/AppDelegate.swift: if case .acquired(let lock) = InstanceLock.acquire(in: SystemKeyboard.supportDirectory, build: build?.text ?? \"\") { instanceLock = lock }",
+            "Hi75App/KeyboardSide.swift: controller: SystemKeyboard.controller(isCheck: false), access: .full, wireless: wireless, language: language, setup: setup,",
+            "Hi75App/KeyboardSide.swift: controller: SystemKeyboard.controller(isCheck: true), access: .readOnly, wireless: nil, language: language, setup: setup,",
             "Hi75App/WirelessSystem.swift: let folder = SystemKeyboard.supportDirectory",
             "Hi75App/main.swift: let preferences = PreferencesStore(directory: SystemKeyboard.supportDirectory)",
             "hi75ctl/main.swift: preferences: PreferencesStore(directory: SystemKeyboard.supportDirectory).load())",
@@ -535,7 +538,8 @@ final class SafetyTests: XCTestCase {
             "Hi75AppSupport": ["Foundation", "Hi75Core"],
             // Network: only to cut a check off from the network.
             // IOKit: only one file, whose every IOKit call is pinned further down.
-            "Hi75App": ["Foundation", "AppKit", "WebKit", "Network", "IOKit", "Hi75Core", "Hi75USB", "Hi75AppSupport"],
+            // ServiceManagement: only for opening the app at login; see `testMacOSIsAskedAboutTheLoginInOnePlace`.
+            "Hi75App": ["Foundation", "AppKit", "WebKit", "Network", "IOKit", "ServiceManagement", "Hi75Core", "Hi75USB", "Hi75AppSupport"],
         ])
         XCTAssertEqual(
             sources.filter { $0.value.contains("import IOKit") }.keys.sorted(), ["Hi75App/WirelessHID.swift"])
@@ -545,6 +549,176 @@ final class SafetyTests: XCTestCase {
         XCTAssertEqual(
             sources.filter { $0.value.contains("import CLibUSB") }.keys.sorted(),
             ["Hi75USB/LibUSBTransport.swift", "Hi75USB/USBContext.swift"])
+    }
+
+    /// Registering changes something of the user's Mac, and even asking may (see `LoginItem.status`). The
+    /// real one is made in one file, for the running app alone, and used after a click or for the page's section.
+    func testMacOSIsAskedAboutTheLoginInOnePlace() throws {
+        XCTAssertEqual(try sources().filter { $0.value.contains("ServiceManagement") }.keys.sorted(), ["Hi75App/SystemLoginItem.swift"])
+        XCTAssertEqual(try lines(containing: "SMAppService").filter { !$0.contains("SMAppServiceErrorDomain") }, [
+            "Hi75App/SystemLoginItem.swift: switch SMAppService.mainApp.status {",
+            "Hi75App/SystemLoginItem.swift: func register() throws { try naming { try SMAppService.mainApp.register() } }",
+            "Hi75App/SystemLoginItem.swift: func unregister() throws { try naming { try SMAppService.mainApp.unregister() } }",
+        ])
+        XCTAssertEqual(try lines(containing: "SystemLoginItem("), [
+            "Hi75App/AppDelegate.swift: menuBar = MenuBarSetting(store: options.isUnattended ? nil : store, loginItem: options.isUnattended ? nil : SystemLoginItem()) { _ in",
+        ])
+        XCTAssertEqual(try lines(containing: "register()").filter { !$0.contains("func ") }, [
+            "Hi75AppSupport/MenuBarSetting.swift: do { if loginItem.status() != .on { try loginItem.register() } } catch { problem = error }",
+            "Hi75AppSupport/MenuBarSetting.swift: do { try loginItem.unregister() } catch LoginItemProblem.notRegistered {} catch {",
+        ])
+        // Set off by the two switches, and the state is asked for by the page. When, is in `MenuBarTests`.
+        XCTAssertEqual(try lines(containing: "menuBar.") + lines(containing: ".openAtLogin").filter { $0.contains("Hi75App/") }, [
+            "Hi75App/AppDelegate.swift: AppPresence(keepsInMenuBar: menuBar.keepsInMenuBar, hasWindow: window.map { !$0.isClosed } ?? false)",
+            "Hi75AppSupport/BridgeService.swift: if let choice { method == .appSetMenuBar ? try menuBar.setKeepInMenuBar(choice.isOn) : try menuBar.setOpenAtLogin(choice.isOn) }",
+            "Hi75AppSupport/BridgeService.swift: completion(Self.success(menuBar.state()))",
+        ])
+    }
+
+    /// The menu is the second one who may set a write off. It hands a message to `BridgeService`, as the page
+    /// does, and has nothing else: no controller, no reader, no writer and no request of another kind.
+    func testTheMenuHasNoWayOfItsOwn() throws {
+        let own = ["Hi75App/MenuBarItem.swift", "Hi75AppSupport/MenuDesk.swift", "Hi75AppSupport/MenuModel.swift"]
+        // Who hands messages over, and in whose name.
+        XCTAssertEqual(try lines(containing: ".accept(") + lines(containing: " accept("), [
+            "Hi75AppSupport/MenuDesk.swift: service.accept([\"method\": method], from: .menu) { reply in",
+            "Hi75AppSupport/MenuDesk.swift: service.accept(request.message, from: .menu) { reply in",
+            "Hi75AppSupport/BridgeService.swift: accept(messageBody, from: .page, completion: completion)",
+            "Hi75AppSupport/BridgeService.swift: func accept(_ messageBody: Any, from caller: WriteNews.Caller, completion: @escaping @Sendable (Reply) -> Void) {",
+            // What the menu knows of the service: no more than this and four that only look, see `testTheEntrancesOfTheService`.
+            "Hi75AppSupport/MenuDesk.swift: func accept(_ messageBody: Any, from caller: WriteNews.Caller, completion: @escaping @Sendable (BridgeService.Reply) -> Void)",
+        ])
+        XCTAssertEqual(try lines(containing: ".submit("), ["Hi75App/ScriptBridge.swift: service.submit(message.body, from: sender) { reply in"])
+        // What it may ask for with the first of the two is read out of the source, not listed: whatever name
+        // of a method stands in a string anywhere in the app has to be one that only reads.
+        let app = try appSources()
+        func changes(_ method: String) -> Bool { AppMethod(rawValue: method)?.changesKeyboard ?? Controller.changesKeyboard(method) }
+        let asked = try own.flatMap { try matches(#"\bask\(\w+, "(\w+)""#, in: XCTUnwrap(app[$0], $0)) }
+        XCTAssertEqual(asked.count, try own.flatMap { try matches(#"(\bask\((?!isAgain|_ ))"#, in: app[$0]!) }.count, "each names its method on the spot")
+        XCTAssertGreaterThan(asked.count, 1, "control")
+        XCTAssertEqual(asked.filter(changes), [])
+        let named = try app.flatMap { path, text in try matches(#""(\w+)""#, in: text).filter(changes).map { path + ": " + $0 } }
+        XCTAssertEqual(named, [], "the only way to name a writer is a constant, and those are below")
+        XCTAssertEqual(try matches(#""(\w+)""#, in: #"ask(current, "setLighting", X.self)"#).filter(changes), ["setLighting"], "control")
+        // The constants with the name of a method, and who uses them: for a line of the menu, and to say what failed.
+        XCTAssertEqual(try matching(#"\bMethod\.\w+\.rawValue|static (let|var) \w+.*\bMethod\b"#), [
+            "Hi75Core/Controller.swift: public static let lightingMethod = Method.setLighting.rawValue",
+        ])
+        XCTAssertEqual(try matching(#"lightingMethod|AppMethod(\.\w+)+\.rawValue"#).filter { !$0.hasPrefix("Hi75Core/") }, [
+            "Hi75AppSupport/MenuDesk.swift: guard method == Controller.lightingMethod else { return failure.message }",
+            "Hi75AppSupport/MenuDesk.swift: guard method == AppMethod.bluetoothLighting.rawValue,",
+            "Hi75AppSupport/MenuModel.swift: method: Controller.lightingMethod, effectID: state.effectId, shownEffect: state.effectId,",
+        ])
+        // And with the second: a request is made in two places, both for a line of the menu, however it is spelled.
+        XCTAssertEqual(try matching(#"LightingRequest"#), [
+            "Hi75AppSupport/MenuDesk.swift: public func pick(_ request: LightingRequest) {",
+            "Hi75AppSupport/MenuModel.swift: public struct LightingRequest: Equatable, Sendable {",
+            "Hi75AppSupport/MenuModel.swift: case change(LightingRequest)",
+            "Hi75AppSupport/MenuModel.swift: func offers(_ request: LightingRequest) -> Bool {",
+        ])
+        XCTAssertEqual(try matching(#"init\(method:"#), [
+            "Hi75AppSupport/MenuModel.swift: action: id == controls.effectID || controls.missing.contains(id) ? .none : .change(.init(method: controls.method, params: [\"effectId\": id])))",
+            "Hi75AppSupport/MenuModel.swift: action: level == current ? .none : .change(.init(method: controls.method, params: [\"effectId\": effect, \"brightness\": level])))",
+        ])
+        XCTAssertEqual(try matching(#"\.pick\("#), ["Hi75App/MenuBarItem.swift: case .change(let request): desk.pick(request)"])
+        // Every file of the app that knows anything a write is made of, and what. A new file, and a new word in
+        // an old one, is not in this list. The menu's own three are not in it at all.
+        XCTAssertEqual(app.mapValues(writeWords).filter { !$0.value.isEmpty }, [
+            // The bridge itself, whose entrances are pinned below, and where it is put together.
+            "Hi75AppSupport/BridgeService.swift": ["controller", "WirelessMonitor", "perform(", "OverBluetooth("],
+            "Hi75App/KeyboardSide.swift": ["controller", "WirelessMonitor"],
+            "Hi75App/WirelessSystem.swift": ["WirelessMonitor"],
+            // It tells the reader whether the window is seen.
+            "Hi75App/WebWindow.swift": ["WirelessMonitor"],
+            // The one owner of the link, and the link.
+            "Hi75AppSupport/WirelessMonitor.swift": ["WirelessMonitor", "perform(", "OverBluetooth(", "Writer", "withReceiver", "withChannel"],
+            "Hi75App/WirelessHID.swift": ["Writer", "Packet", "withReceiver", "withChannel"],
+            "Hi75App/HIDProbe.swift": ["Packet"],
+            // The writers, their books, and the parts of a reply. Each is pinned in its own tests.
+            "Hi75AppSupport/BluetoothCensus.swift": ["Packet"], "Hi75AppSupport/BluetoothConfig.swift": ["Packet"],
+            "Hi75AppSupport/BluetoothDesk.swift": ["perform(", "Writer", "Packet"], "Hi75AppSupport/BluetoothKnown.swift": ["Packet"],
+            "Hi75AppSupport/BluetoothLab.swift": ["Packet"], "Hi75AppSupport/BluetoothLighting.swift": ["Packet"],
+            "Hi75AppSupport/BluetoothWriter.swift": ["Writer", "Packet"], "Hi75AppSupport/ReceiverConfig.swift": ["Packet"],
+            "Hi75AppSupport/ReceiverDesk.swift": ["perform(", "Writer"], "Hi75AppSupport/ReceiverJournal.swift": ["Packet"],
+            "Hi75AppSupport/ReceiverLab.swift": ["Packet"], "Hi75AppSupport/ReceiverWriter.swift": ["Writer", "Packet"],
+            "Hi75AppSupport/WirelessLog.swift": ["Packet"], "Hi75AppSupport/WirelessRead.swift": ["Packet"], "Hi75AppSupport/WirelessReading.swift": ["Packet"],
+        ])
+        XCTAssertEqual(writeWords("let x = controller.handle(method: m); link.withReceiver { ReceiverWriter($0) }"), ["controller", "withReceiver", "Writer"], "control")
+    }
+
+    /// The words of `testTheMenuHasNoWayOfItsOwn`, as whole names where they are names.
+    private func writeWords(_ text: String) -> Set<String> {
+        Set(["controller", "WirelessMonitor", "perform(", "OverBluetooth(", "Writer", "Packet", "withReceiver", "withChannel"].filter { word in
+            word == "controller" ? text.range(of: #"\bcontroller\b(?!:.*WK)"#, options: .regularExpression) != nil : text.contains(word)
+        })
+    }
+
+    /// `path: line` of the code that a pattern is found in, without comments.
+    private func matching(_ pattern: String) throws -> [String] {
+        try sources().sorted { $0.key < $1.key }.flatMap { path, text in
+            code(text).components(separatedBy: "\n").filter { $0.range(of: pattern, options: .regularExpression) != nil }
+                .map { path + ": " + $0.trimmingCharacters(in: .whitespaces) }
+        }
+    }
+    private func appSources() throws -> [String: String] {
+        let found = try sources().filter { $0.key.hasPrefix("Hi75App/") || $0.key.hasPrefix("Hi75AppSupport/") }.mapValues(code)
+        XCTAssertGreaterThan(found.count, 40, "control")
+        return found
+    }
+
+    /// No notification, and nothing that goes off by itself but what is listed.
+    func testNothingComesUpOrGoesOffByItself() throws {
+        let banned = #"UNUserNotification|UserNotifications|\bTimer\b|NSUserNotification"#
+        XCTAssertEqual(try matching(banned), [])
+        for planted in ["import UserNotifications", "UNUserNotificationCenter.current()", "Timer.scheduledTimer(withTimeInterval: 1", "let t: Timer?"] {
+            XCTAssertNotNil(code(planted).range(of: banned, options: .regularExpression), "control: \(planted)")
+        }
+        XCTAssertEqual(try matching(#"asyncAfter|makeTimerSource|asyncRepeating"#), [
+            "Hi75App/AppDelegate.swift: DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { exit(0) }",
+            "Hi75App/AppDelegate.swift: DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [self] in takeOver(from: processID, until: deadline) }",
+            "Hi75App/HIDProbe.swift: DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(limit)) { [recorder] in",
+            // An open menu asks again.
+            "Hi75App/MenuBarItem.swift: service: service, later: { seconds, work in DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { work() } },",
+            "Hi75App/SmokeRunner.swift: DispatchQueue.main.asyncAfter(deadline: .now() + Self.totalLimit) { [self] in",
+            "Hi75App/WebWindow.swift: DispatchQueue.main.asyncAfter(deadline: .now() + Self.longestWait) { end(false) }",
+            // The one that looks for the keyboard; its paces are in `WirelessTests`.
+            "Hi75AppSupport/WirelessMonitor.swift: let source = timer ?? DispatchSource.makeTimerSource(queue: queue)",
+        ])
+    }
+
+    /// Everything of `BridgeService` that somebody else can call. `accept` is the one that runs a request; the
+    /// others have a reason to be here, and no way to `run` or to a request.
+    func testTheEntrancesOfTheService() throws {
+        let source = code(try XCTUnwrap(sources()["Hi75AppSupport/BridgeService.swift"]))
+        let start = try XCTUnwrap(source.range(of: "public final class BridgeService: Sendable {\n"))
+        let body = String(source[start.upperBound...].components(separatedBy: "\n}\n")[0])
+        // A declaration begins at four spaces, and what follows deeper belongs to it.
+        var members: [(head: String, text: String)] = []
+        for line in body.components(separatedBy: "\n") where !line.trimmingCharacters(in: .whitespaces).isEmpty {
+            let isHead = line.hasPrefix("    ") && !line.hasPrefix("     ") && !line.hasPrefix("    }") && !line.hasPrefix("    )") && !line.hasPrefix("    @")
+            if isHead { members.append((line.trimmingCharacters(in: .whitespaces), line)) } else if !members.isEmpty { members[members.count - 1].text += "\n" + line }
+        }
+        let open = members.filter { !$0.head.contains("private ") }
+        func name(_ head: String) -> String { (try? matches(#"\b(?:func|var|let|enum|typealias|struct|class|case)\s+(\w+)"#, in: head).first) ?? (head.contains("init(") ? "init" : head) }
+        let reasons = [
+            "Reply": "a type", "Access": "a type; what a check may ask for",
+            "init": "takes its parts and calls none",
+            "submit": "the page, checked for being the page",
+            "accept": "runs a request",
+            "menuObstacle": "looks at three flags", "isWriting": "looks at a count",
+            "pageIsGone": "clears the flag that the page is busy",
+            "observeWrites": "who is told of a write",
+            "menuWireless": "what was read last", "menuOpened": "may set off a read, by the rules of all reads", "menuClosed": "takes that back",
+            "close": "ends it",
+        ]
+        XCTAssertEqual(open.map { name($0.head) }.sorted(), reasons.keys.sorted())
+        XCTAssertGreaterThan(members.count, 30, "control: the private ones are walked, too")
+        let ways = #"\brun\w*\(|BridgeRequest|\bwrite\(|OverBluetooth\(|perform\(|controller\.|\.handle\("#
+        XCTAssertEqual(open.filter { $0.text.range(of: ways, options: .regularExpression) != nil }.map { name($0.head) }, ["accept"], "control: that one does")
+        XCTAssertEqual(open.filter { $0.text.contains("accept(") }.map { name($0.head) }, ["submit", "accept"])
+        XCTAssertEqual(open.flatMap { (try? matches(#"wireless\??\.(\w+)"#, in: $0.text)) ?? [] }.sorted(), ["menuClosed", "menuOpened", "menuSnapshot", "stop", "whenNothingIsWritten"])
+        // Nor is there more of it anywhere else.
+        XCTAssertEqual(try matching(#"extension BridgeService\b"#), ["Hi75AppSupport/MenuDesk.swift: extension BridgeService: MenuService {}"])
     }
 
     // MARK: - The wireless keyboard: `--hid-probe`, and the reader of the app
@@ -701,7 +875,17 @@ final class SafetyTests: XCTestCase {
             "Hi75App/WirelessSystem.swift: return WirelessMonitor(link: SystemWirelessLink(), desk: desk, keys: SystemKeyActivity(), log: { log.append($0, at: $1) })",
         ])
         XCTAssertEqual(try lines(containing: "WirelessSystem.monitor"), [
-            "Hi75App/WebWindow.swift: wireless = smoke == nil ? WirelessSystem.monitor(experiments) : nil",
+            "Hi75App/KeyboardSide.swift: let wireless = WirelessSystem.monitor(experiments)",
+        ])
+        // Which is the side of the running app. One each, whatever becomes of the windows.
+        XCTAssertEqual(try lines(containing: "BridgeService(").filter { !$0.contains("init") }, Array(repeating: "Hi75App/KeyboardSide.swift: service: BridgeService(", count: 2))
+        XCTAssertEqual(try lines(containing: "KeyboardSide {"), [
+            "Hi75App/KeyboardSide.swift: struct KeyboardSide {", "Hi75App/KeyboardSide.swift: ) -> KeyboardSide {",
+            "Hi75App/KeyboardSide.swift: static func check(language: LanguageSetting, setup: SetupSetting) -> KeyboardSide {",
+        ])
+        XCTAssertEqual(try matching(#"\.(running|check)\("#).filter { $0.hasPrefix("Hi75App/") }, [ // no other module knows the type
+            "Hi75App/AppDelegate.swift: keyboard = .running(language: language, setup: setup, experiments: experiments, menuBar: menuBar) { [weak self] in",
+            "Hi75App/SmokeRunner.swift: keyboard = .check(language: language, setup: setup)",
         ])
         XCTAssertEqual(try lines(containing: "SystemWirelessLink"), [
             "Hi75App/WirelessHID.swift: struct SystemWirelessLink: WirelessLink {",
@@ -713,8 +897,8 @@ final class SafetyTests: XCTestCase {
         }, [])
         XCTAssertFalse(try lines(containing: "WirelessHID.").isEmpty, "control")
         XCTAssertEqual(try lines(containing: "WebWindow("), [
-            "Hi75App/AppDelegate.swift: let window = WebWindow(language: language, setup: setup, experiments: experiments, isDeveloper: options.isDeveloper) { [weak self] in",
-            "Hi75App/SmokeRunner.swift: page = WebWindow(language: language, setup: setup, experiments: ExperimentsSetting(store: nil), smoke: (Self.errorHook, self, Self.handlerName))",
+            "Hi75App/AppDelegate.swift: let window = window ?? WebWindow(",
+            "Hi75App/SmokeRunner.swift: page = WebWindow(keyboard: keyboard, language: language, setup: setup, smoke: (Self.errorHook, self, Self.handlerName))",
         ])
         // What the receiver's writer needs, its journal and its memory, is made with the reader, and a
         // setting without a store cannot be switched on; see `ReceiverTests`.
@@ -723,7 +907,6 @@ final class SafetyTests: XCTestCase {
         XCTAssertEqual(try lines(containing: "LabStore("), ["Hi75AppSupport/ReceiverDesk.swift: store = LabStore(directory: directory)"])
         XCTAssertEqual(try lines(containing: "ExperimentsSetting("), [
             "Hi75App/AppDelegate.swift: experiments = ExperimentsSetting(store: options.isUnattended ? nil : store)",
-            "Hi75App/SmokeRunner.swift: page = WebWindow(language: language, setup: setup, experiments: ExperimentsSetting(store: nil), smoke: (Self.errorHook, self, Self.handlerName))",
         ])
         XCTAssertFalse(code(try XCTUnwrap(sources()["Hi75App/HIDProbe.swift"])).contains("WebWindow"))
     }
@@ -749,6 +932,8 @@ final class SafetyTests: XCTestCase {
         XCTAssertEqual(try lines(containing: "irelessAskForAccess"), [
             "Hi75App/SmokeRunner.swift: wirelessActions: Object.fromEntries(await Promise.all(['wirelessRefresh', 'wirelessAskForAccess', 'wirelessOpenSettings'].map(",
             "Hi75AppSupport/BridgeService.swift: case wirelessRefresh, wirelessAskForAccess, wirelessOpenSettings",
+            // The list of what may not write.
+            "Hi75AppSupport/BridgeService.swift: .labSetBluetoothLighting, .bluetoothLightingReview, .wirelessRefresh, .wirelessAskForAccess, .wirelessOpenSettings,",
             "Hi75AppSupport/BridgeService.swift: case .wirelessAskForAccess: wireless.askForAccess()",
         ])
     }
@@ -760,16 +945,21 @@ final class SafetyTests: XCTestCase {
             "Hi75App/AppDelegate.swift: NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, error in",
         ])
         XCTAssertEqual(try lines(containing: "reopen()"), [
-            "Hi75App/AppDelegate.swift: DispatchQueue.main.async { self?.reopen() }",
+            // A window was asked for and the app on the disk is another one; at once, or after the write.
+            "Hi75App/AppDelegate.swift: if keyboard?.service.isWriting == true { isNewStartDue = true } else { reopen() }",
+            "Hi75App/AppDelegate.swift: reopen()",
             "Hi75App/AppDelegate.swift: private func reopen() {",
             "Hi75AppSupport/BridgeService.swift: reopen()",
         ])
         XCTAssertEqual(try lines(containing: "NSApp.terminate("), [
+            "Hi75App/AppDelegate.swift: NSApp.terminate(nil)", // another build was started, and says so
             "Hi75App/AppDelegate.swift: guard hasFailed else { return NSApp.terminate(nil) }",
+            "Hi75App/MenuBarItem.swift: case .quit: NSApp.terminate(nil)",
         ])
         // The page's side, one click handler, is checked by check.mjs.
         XCTAssertEqual(try lines(containing: "reopenApp"), [
             "Hi75AppSupport/BridgeService.swift: case reopenApp",
+            "Hi75AppSupport/BridgeService.swift: .setLanguage, .saveSetup, .reopenApp, .appState, .appSetMenuBar, .appSetOpenAtLogin, .pageBusy: false",
             "Hi75AppSupport/BridgeService.swift: if method == .reopenApp {",
             "Hi75AppSupport/BridgeService.swift: case .wirelessState, .setLanguage, .saveSetup, .reopenApp, .labSetWrites, .labRun, .receiverLighting, .labSetBluetoothWrites, .labBluetoothRun, .labSetBluetoothLighting,",
         ])
@@ -912,7 +1102,7 @@ final class SafetyTests: XCTestCase {
         XCTAssertEqual(try lines(containing: "withReceiver"), [
             "Hi75App/WirelessHID.swift: func withReceiver<T>(_ body: (ReceiverChannel) -> T) -> Result<T, WirelessOpenFailure> {",
             "Hi75AppSupport/WirelessMonitor.swift: func withReceiver<T>(_ body: (ReceiverChannel) -> T) -> Result<T, WirelessOpenFailure>",
-            "Hi75AppSupport/WirelessMonitor.swift: ? link.withReceiver { WirelessReading.take(from: $0, over: connection(of: $0), rest: rest, log: note) }",
+            "Hi75AppSupport/WirelessMonitor.swift: ? link.withReceiver { WirelessReading.take(from: $0, over: connection(of: $0), rest: rest, isBatteryOnly: isBatteryOnly, log: note) }",
             "Hi75AppSupport/WirelessMonitor.swift: let result = link.withReceiver { channel in",
         ])
         XCTAssertEqual(try lines(containing: "channel.send(").filter { $0.contains("Receiver") }, [
@@ -1029,7 +1219,7 @@ final class SafetyTests: XCTestCase {
         ])
         XCTAssertEqual(try lines(containing: "BluetoothCensus.take("), ["Hi75AppSupport/WirelessMonitor.swift: BluetoothCensus.take("])
         XCTAssertEqual(try lines(containing: "link.withChannel"), [
-            "Hi75AppSupport/WirelessMonitor.swift: : link.withChannel { WirelessReading.take(from: $0, over: nil, rest: rest, log: note) }",
+            "Hi75AppSupport/WirelessMonitor.swift: : link.withChannel { WirelessReading.take(from: $0, over: nil, rest: rest, isBatteryOnly: isBatteryOnly, log: note) }",
             "Hi75AppSupport/WirelessMonitor.swift: let result = link.withChannel { channel in",
         ])
         // The page starts it, and nothing else does.
@@ -1451,7 +1641,7 @@ final class SafetyTests: XCTestCase {
         let gate = try place(#"require_no_paths "$app" "$checkout""#, in: app)
         XCTAssertLessThan(strip, control)
         XCTAssertLessThan(control, gate)
-        for command in [#"rm -rf "$dist"#, #"mv "$app""#] { XCTAssertLessThan(gate, try place(command, in: app), command) }
+        for command in [#"rm -rf "$dist"#, #"mv "$app""#, #"rm -rf "$left_over""#] { XCTAssertLessThan(gate, try place(command, in: app), command) }
 
         let first = try place(#"require_no_paths "$app" "$checkout""#, in: image)
         for command in ["rm -rf", "mkdir", "ditto", "hdiutil"] { XCTAssertLessThan(first, try place(command, in: image, isFirst: true), command) }

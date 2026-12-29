@@ -24,6 +24,7 @@
     'tab.lab': { vi: 'Thử nghiệm', en: 'Lab' },
     // The parts of the Keyboard tab that other texts send the owner to; check.mjs knows them by these keys.
     'section.wireless': { vi: 'Không dây', en: 'Wireless' },
+    'section.app': { vi: 'Ứng dụng', en: 'App' },
     'section.backups': { vi: 'Sao lưu và khôi phục', en: 'Backups and restore' },
     'version': { vi: '{version} · Không chính thức', en: '{version} · Unofficial' },
     'connection.looking': { vi: 'Đang tìm…', en: 'Looking…' },
@@ -53,6 +54,8 @@
     'saving': { vi: 'Đang lưu…', en: 'Saving…' },
     'saved': { vi: 'Đã lưu vào bàn phím', en: 'Saved to the keyboard' },
     'writing': { vi: 'Đang ghi…', en: 'Writing…' },
+    'writing.dropped': { vi: 'Lựa chọn vừa rồi chưa được gửi vì menu trên thanh menu đang ghi. Hãy chọn lại.', en: 'The last choice was not sent, because the menu in the menu bar was writing. Choose it again.' },
+    'writing.menu': { vi: 'Đang ghi thay đổi chọn từ thanh menu…', en: 'Writing the change chosen in the menu bar…' },
     'notSaved': { vi: 'Chưa lưu. {reason}', en: 'Not saved. {reason}' },
     'off': { vi: 'Tắt', en: 'Off' },
     'brightness': { vi: 'Độ sáng', en: 'Brightness' },
@@ -658,6 +661,8 @@
     'mock.census.notOn': { vi: 'Bàn phím không nối qua Bluetooth. Chưa đọc gì.', en: 'The keyboard is not connected over Bluetooth. Nothing was read.' },
     'mock.census.noAccess': { vi: 'macOS chưa cho Hi75C Pro quyền Giám sát đầu vào. Chưa đọc gì.', en: 'macOS has not given Hi75C Pro the Input Monitoring permission. Nothing was read.' },
     'mock.census.isRunning': { vi: 'Đang đọc nhiều lần rồi.', en: 'The repeated reading is already running.' },
+    'mock.loginNeedsMenuBar': { vi: 'Chỉ mở cùng máy được khi đang giữ ứng dụng trên thanh menu.', en: 'The app can open at login only while it is kept in the menu bar.' },
+    'mock.loginRefused': { vi: 'macOS không cho mở ứng dụng khi đăng nhập. (mô phỏng)', en: 'macOS did not allow the app to open at login. (simulated)' },
     'mock.needsSwitch': { vi: 'cần isOn là true hoặc false', en: 'isOn must be true or false' },
     'mock.needsExperiment': { vi: 'cần khóa experiment là Y1, Y2 hoặc Y3, và nếu đã tắt bật bàn phím thì thêm isRestarted là true hoặc false', en: 'experiment is needed, one of Y1, Y2, Y3, and if the keyboard was switched off and on also isRestarted, true or false' },
 
@@ -723,6 +728,21 @@
     'mock.panel.slots': { vi: 'Vị trí ô cài đặt', en: 'Position of the setting slots' },
     'mock.panel.osMode': { vi: 'Chế độ máy', en: 'Operating system mode' },
     'mock.panel.strangeMode': { vi: 'lạ', en: 'unknown' },
+
+    'mock.panel.login': { vi: 'macOS trả lời khi bật mở cùng máy', en: 'What macOS says to opening at login' },
+    'mock.panel.login.on': { vi: 'được', en: 'yes' },
+    'mock.panel.login.needs_approval': { vi: 'chờ người dùng cho phép', en: 'waits for the user' },
+    'mock.panel.login.refused': { vi: 'từ chối', en: 'refuses' },
+
+    // The App section of the Keyboard tab
+    'app.menuBar': { vi: 'Giữ trên thanh menu', en: 'Keep in the menu bar' },
+    'app.menuBar.what': { vi: 'Khi bật, đóng cửa sổ không còn thoát ứng dụng: biểu tượng trên thanh menu vẫn ở lại để xem pin, đổi hiệu ứng và độ sáng. Muốn thoát, chọn Thoát Hi75C Pro trong menu đó.', en: 'When this is on, closing the window no longer quits the app: its icon stays in the menu bar and shows the battery, the effects, and the brightness. To quit, choose Quit Hi75C Pro in that menu.' },
+    'app.login': { vi: 'Mở khi đăng nhập', en: 'Open at login' },
+    'app.login.what': { vi: 'Nhờ macOS mở ứng dụng khi bạn đăng nhập. macOS quyết định việc này, và công tắc cho biết macOS có nhận hay không.', en: 'Asks macOS to open the app when you log in. That is up to macOS, and the switch shows whether macOS took it.' },
+    'app.login.needsMenuBar': { vi: 'Cần bật Giữ trên thanh menu trước.', en: 'Turn on Keep in the menu bar first.' },
+    'app.login.alone': { vi: 'macOS vẫn mở ứng dụng khi đăng nhập, và mở cả cửa sổ vì Giữ trên thanh menu đang tắt. Tắt ở đây nếu bạn không muốn.', en: 'macOS still opens the app at login, with its window, because Keep in the menu bar is off. Turn this off if you do not want it.' },
+    'app.login.needsApproval': { vi: 'macOS chưa mở ứng dụng khi đăng nhập: mục này đang tắt trong Cài đặt hệ thống, Cài đặt chung, Mục đăng nhập. Hãy bật Hi75C Pro ở đó.', en: 'macOS does not open the app at login yet: it is switched off in System Settings, General, Login Items. Turn on Hi75C Pro there.' },
+    'app.login.gone': { vi: 'macOS không còn mở ứng dụng khi đăng nhập. Bật lại nếu bạn vẫn muốn.', en: 'macOS no longer opens the app at login. Turn this on again if you still want it.' },
 
     // Names of the effects, of the seven colors and of what the knob does. The English names of the
     // effects are those of the vendor's app.

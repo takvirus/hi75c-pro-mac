@@ -160,9 +160,9 @@ struct WirelessReading {
 
     /// `isQuiet` is asked before each request: one sent while a key is held can reportedly lose
     /// the release of that key. `connection`: over the receiver, where a whole read is remembered; nil
-    /// over Bluetooth.
+    /// over Bluetooth. `isBatteryOnly`: the first of the two requests, and not the second.
     static func take(
-        from channel: WirelessChannel, over connection: ReceiverConnection?, rest: WirelessRest, log: (WirelessLogEntry) -> Void
+        from channel: WirelessChannel, over connection: ReceiverConnection?, rest: WirelessRest, isBatteryOnly: Bool = false, log: (WirelessLogEntry) -> Void
     ) -> WirelessReading {
         let now = rest.now
         var reading = WirelessReading()
@@ -188,6 +188,7 @@ struct WirelessReading {
         let resumeAt = now() + Timing.pause
         // A reply that is late still counts.
         while let frame = next(within: resumeAt - now()) { takeBattery(frame) }
+        if isBatteryOnly { return reading }
 
         if let connection {
             let read = ReceiverRead.take(from: channel, over: connection, rest: rest, next: next, log: log)

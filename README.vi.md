@@ -3,7 +3,7 @@
 **Ứng dụng macOS cho bàn phím cơ LEOBOG Hi75C Pro.** Đổi đèn, xem pin, xem bàn phím đang ở chế độ
 hệ điều hành nào và chỉnh cài đặt của bàn phím ngay trong một cửa sổ, không cần nhớ phím tắt Fn nào.
 
-![macOS 26](https://img.shields.io/badge/macOS-26-black) ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange) ![Phiên bản 0.15.2](https://img.shields.io/badge/phi%C3%AAn%20b%E1%BA%A3n-0.15.2-blue) ![Giấy phép MIT](https://img.shields.io/badge/gi%E1%BA%A5y%20ph%C3%A9p-MIT-green) ![Không chính thức](https://img.shields.io/badge/LEOBOG-kh%C3%B4ng%20ch%C3%ADnh%20th%E1%BB%A9c-lightgrey)
+![macOS 26](https://img.shields.io/badge/macOS-26-black) ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange) ![Phiên bản 0.16.0](https://img.shields.io/badge/phi%C3%AAn%20b%E1%BA%A3n-0.16.0-blue) ![Giấy phép MIT](https://img.shields.io/badge/gi%E1%BA%A5y%20ph%C3%A9p-MIT-green) ![Không chính thức](https://img.shields.io/badge/LEOBOG-kh%C3%B4ng%20ch%C3%ADnh%20th%E1%BB%A9c-lightgrey)
 
 [English](README.md) · **Tiếng Việt**
 
@@ -31,6 +31,7 @@ dẫn ra dò.
 | **Nhìn là biết** | Đang nối bằng gì, pin còn bao nhiêu, bàn phím đang ở chế độ Mac, Windows, Android hay iOS. |
 | **Cài đặt bàn phím** | Hẹn giờ ngủ và chức năng của núm xoay. Độ chống dội phím mới chỉ xem được, chưa đổi được. |
 | **Sao lưu** | Trước mỗi lần ghi qua dây, cài đặt cũ được lưu trên máy Mac. Bản gốc được giữ mãi; bản nào cũng khôi phục được. |
+| **Thanh menu, nếu bạn muốn** | Lúc đầu tắt. Bật lên thì đóng cửa sổ vẫn còn biểu tượng để xem pin, đổi hiệu ứng và độ sáng; ứng dụng cũng có thể nhờ macOS mở khi đăng nhập. |
 | **Tra phím tắt** | Bản đồ mọi phím tắt Fn, có ô tìm: chọn việc cần làm thì các phím sáng lên, hoặc bấm một phím để xem nó làm gì. |
 | **Hướng dẫn cài đặt** | Lần đầu mở, ứng dụng dẫn từng bước: nối bàn phím, đo, sao lưu và cấp một quyền macOS mà ứng dụng cần. |
 
@@ -117,7 +118,7 @@ git clone https://github.com/takvirus/hi75c-pro-mac.git
 cd hi75c-pro-mac/hi75c-driver && Scripts/make-app.sh
 ```
 
-Lệnh cuối tạo ra `dist/Hi75C Pro.app`. Kéo vào Applications rồi mở; phần hướng dẫn cài đặt sẽ dẫn
+Lệnh cuối tạo ra `dist/build.noindex/Hi75C Pro.app`. Kéo vào Applications rồi mở; phần hướng dẫn cài đặt sẽ dẫn
 tiếp.
 
 Để dùng đầu thu 2.4G và Bluetooth, ứng dụng cần quyền **Input Monitoring** (Cài đặt hệ thống →

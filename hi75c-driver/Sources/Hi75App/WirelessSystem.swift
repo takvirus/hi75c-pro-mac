@@ -29,7 +29,7 @@ struct SystemKeyActivity: KeyActivity {
 }
 
 enum WirelessSystem {
-    /// For the running app alone; see `WebWindow`.
+    /// For the running app alone; see `KeyboardSide`.
     static func monitor(_ experiments: ExperimentsSetting) -> WirelessMonitor {
         let folder = SystemKeyboard.supportDirectory
         let log = WirelessLog(directory: folder)

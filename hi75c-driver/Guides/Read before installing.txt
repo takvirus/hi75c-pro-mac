@@ -52,14 +52,26 @@ timer, calibrating, and restoring a backup.
 
 Without the cable, macOS requires the “Input Monitoring” permission. The
 app asks for it only when you click “Request permission”. If the app does
-not notice the permission, quit it and open it again.
+not notice the permission, quit it and open it again: Hi75C Pro menu >
+“Quit Hi75C Pro”.
 
-After installing a new release over an old one, give the permission again:
+Before installing a new release over an old one, quit the app. If its icon
+is in the menu bar, closing the window is not enough: choose “Quit Hi75C
+Pro” in the menu of that icon first. Afterwards give the permission again:
 in the Input Monitoring list, select Hi75C Pro, click − to remove it, then
 click + to add it again.
 
 The app does not record what you type and does not send it anywhere. It
 uses only the keyboard’s own channel for its status and settings.
+
+
+THE MENU BAR
+Closing the window quits the app. If you would rather have it at hand, turn
+on “Keep in the menu bar” in the “App” section of the “Keyboard” tab. Then
+closing the window leaves an icon in the menu bar, with the battery, the
+effects, and the brightness, and you quit with “Quit Hi75C Pro” in its menu.
+“Open at login” is there too: it asks macOS to open the app when you log in,
+and the switch shows whether macOS took it. Both are off at first.
 
 
 BACKUPS
@@ -75,5 +87,6 @@ change. The data is in:
 
 
 UNINSTALL
-Drag “Hi75C Pro” from Applications to the Trash. To delete the data too,
+If you turned on “Open at login”, turn it off first. Then quit the app and
+drag “Hi75C Pro” from Applications to the Trash. To delete the data too,
 delete the folder named under Backups above.

@@ -69,6 +69,12 @@
     'lighting, off': () => click('effectId-0'),
     'lighting, Windows mode': () => put(() => { $('mock-os-0').click(); }),
     keyboard: async () => { $('mock-os-2').click(); await click('tab-keyboard'); },
+    // Every line the section of the app itself can show.
+    'keyboard, macOS refuses to open it at login': async () => { await put(() => keyboard.setLoginAnswer('refused')); await click('app-menuBar'); await click('app-login'); },
+    'keyboard, switched off in System Settings': async () => { await put(() => keyboard.setLoginAnswer('needs_approval')); await click('app-login'); },
+    'keyboard, taken off the list': async () => { await put(() => keyboard.setLoginAnswer('on')); await click('app-login'); await put(() => keyboard.forgetLogin()); window.hi75Event({ type: 'active' }); },
+    'keyboard, macOS opens it although the item is off': async () => { await put(() => keyboard.leaveLoginOn()); window.hi75Event({ type: 'active' }); },
+    'keyboard, opened at login': () => click('app-login'),
     backups,
     'dialog: restore': () => click(document.querySelector('[data-restore]').id),
     'dialog: colors': async () => { closeDialogs(); await click('restore-colours'); },

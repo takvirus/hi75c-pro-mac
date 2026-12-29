@@ -19,7 +19,7 @@ final class LocalizationTests: XCTestCase {
     private let tables = ["Hi75AppSupport/AppStrings.swift", "Hi75Core/Strings.swift"]
 
     /// Texts that are the same in both languages, and are meant to be.
-    private let sameInBoth: Set = ["Model: Hi75C Pro (#)"]
+    private let sameInBoth: Set = ["Model: Hi75C Pro (#)", "Bluetooth", "2.4G"]
 
     private var package: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

@@ -905,9 +905,40 @@
     });
     if (isNew) wireless.set({ access: 'not_determined' });
 
+    // The item in the menu bar and opening at login, as MenuBarSetting.swift has them.
+    const own = { keepInMenuBar: false, openAtLogin: 'off', isOpenAtLoginWanted: false };
+    let isPageBusy = false; // what the page last said of itself
+    let loginAnswer = 'on'; // what macOS says to the login item: on, needs_approval or refused
+
+    function readSwitch(params) {
+      requireKeys(params, ['isOn']);
+      if (typeof params.isOn !== 'boolean') throw invalidParams(t('mock.needsSwitch'));
+      return params.isOn;
+    }
+
     // What the app does itself, besides Bluetooth.
     const ownMethods = {
       ...lab.methods,
+      appState(params) {
+        requireKeys(params, []);
+        return { ...own };
+      },
+      appSetMenuBar(params) {
+        own.keepInMenuBar = readSwitch(params);
+        if (!own.keepInMenuBar) Object.assign(own, { openAtLogin: 'off', isOpenAtLoginWanted: false });
+        return { ...own };
+      },
+      appSetOpenAtLogin(params) {
+        const isOn = readSwitch(params);
+        if (isOn && !own.keepInMenuBar) throw bridgeError('login_needs_menu_bar', t('mock.loginNeedsMenuBar'));
+        if (isOn && loginAnswer === 'refused') throw bridgeError('login_refused', t('mock.loginRefused'));
+        Object.assign(own, { openAtLogin: isOn ? loginAnswer : 'off', isOpenAtLoginWanted: isOn });
+        return { ...own };
+      },
+      pageBusy(params) {
+        isPageBusy = readSwitch(params);
+        return {};
+      },
       setLanguage,
       saveSetup(params) {
         requireKeys(params, ['step', 'isComplete']);
@@ -1098,6 +1129,10 @@
       methods: () => Object.keys(methods),
       appMethods: () => [...Object.keys(wireless.methods), ...Object.keys(ownMethods)],
       savedSetup: () => setup,
+      setLoginAnswer: (value) => { loginAnswer = value; },
+      forgetLogin: () => { own.openAtLogin = 'off'; }, // as when it is taken off the list in System Settings
+      leaveLoginOn: () => { Object.assign(own, { keepInMenuBar: false, openAtLogin: 'on', isOpenAtLoginWanted: false }); }, // it could not be taken off
+      isPageBusy: () => isPageBusy,
       reopened: () => reopened,
       writes: () => writes,
       receiverWrites: lab.writes,
@@ -1215,6 +1250,7 @@
 
   /* ---------- Mock panel (browser only) ---------- */
 
+  const MOCK_LOGIN = [['on', 'mock.panel.login.on'], ['needs_approval', 'mock.panel.login.needs_approval'], ['refused', 'mock.panel.login.refused']];
   const MOCK_ACCESS = [['granted', 'mock.panel.granted'], ['denied', 'mock.panel.denied'], ['not_determined', 'mock.panel.notAsked']];
   // By packet number. The current effect's slot is in 5 for effect 8, the one of the dump.
   const MOCK_PACKETS = [['0,1,5,8', 'mock.panel.withSlot'], ['0,1,9', 'mock.panel.withoutSlot'], ['1,5', 'mock.panel.withoutStart'], ['', 'mock.panel.nothing']];
@@ -1273,6 +1309,10 @@
           <fieldset class="mock-row">
             <legend data-i18n="mock.panel.access"></legend>
             ${MOCK_ACCESS.map(([value, key]) => `<label class="mock-check"><input type="radio" name="mock-access" id="mock-access-${value}" value="${value}"${value === keyboard.access() ? ' checked' : ''}> <span data-i18n="${key}"></span></label>`).join('\n            ')}
+          </fieldset>
+          <fieldset class="mock-row">
+            <legend data-i18n="mock.panel.login"></legend>
+            ${MOCK_LOGIN.map(([value, key], i) => `<label class="mock-check"><input type="radio" name="mock-login" id="mock-login-${value}" value="${value}"${i === 0 ? ' checked' : ''}> <span data-i18n="${key}"></span></label>`).join('\n            ')}
           </fieldset>
           <fieldset class="mock-row">
             <legend data-i18n="mock.panel.packets"></legend>
@@ -1335,6 +1375,9 @@
     host.querySelector('#mock-usb-power').addEventListener('change', (e) => keyboard.setWireless(e.target.checked ? { percent: 0, flags: 0x11 } : { percent: 87, flags: 0x01 }));
     for (const radio of host.querySelectorAll('[name="mock-access"]')) {
       radio.addEventListener('change', () => keyboard.setWireless({ access: radio.value }));
+    }
+    for (const radio of host.querySelectorAll('[name="mock-login"]')) {
+      radio.addEventListener('change', () => keyboard.setLoginAnswer(radio.value));
     }
     for (const radio of host.querySelectorAll('[name="mock-packets"]')) {
       radio.addEventListener('change', () => keyboard.setWireless({ packets: radio.value.split(',').filter(Boolean).map(Number) }));

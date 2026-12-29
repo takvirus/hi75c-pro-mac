@@ -1,11 +1,11 @@
 import AppKit
 import Hi75AppSupport
 import Hi75Core
-import Hi75USB
 import Network
 import WebKit
 
-/// The one window: a web view that shows the bundled pages and nothing else.
+/// The one window: a web view that shows the bundled pages and nothing else. With the item in the menu
+/// bar the app goes on without it, and makes a new one when it is wanted again; see `letGo`.
 @MainActor
 final class WebWindow: NSObject {
     static let smallestSize = NSSize(width: 720, height: 560)
@@ -17,32 +17,44 @@ final class WebWindow: NSObject {
     /// Called once per load of the main page. For checks.
     var onLoad: ((Error?) -> Void)?
 
-    /// Reads the wireless keyboard, and writes to it over the 2.4G receiver. There is none in a check.
-    let wireless: WirelessMonitor?
+    /// The user closed the window, or the app did.
+    var onClose: () -> Void = {}
+    /// Something that this page did not ask for is being written. It asks for nothing meanwhile, and looks
+    /// at the keyboard again when that is over.
+    var isWrittenElsewhere = false { didSet { if isWrittenElsewhere != oldValue { tellWriting() } } }
+
+    private let service: BridgeService
+    private let wireless: WirelessMonitor?
     private let language: LanguageSetting
     private let setup: SetupSetting
     private let isSmoke: Bool
     private var hasLoaded = false
     private var activityMonitor: ActivityMonitor?
+    private(set) var isClosed = false
+    /// Counts the closings and the showings: one that comes later undoes the one before it.
+    private var turn = 0
 
-    /// `smoke` observes the page in a check; see `SmokeRunner`. `reopen` quits the app and opens it again.
+    /// Where the pages keep what they keep, which is the filter of the shortcuts page. WebKit's usual place
+    /// belongs to the app for as long as it runs, and with it the process that WebKit has for the network;
+    /// this one goes away with the window. Up to 0.15 it was the usual one, and that filter is chosen anew once.
+    private static let ownStore = UUID(uuidString: "7C1B0F52-93C4-4B7A-9A5E-2D6A7C75C075")!
+
+    /// `smoke` observes the page in a check; see `SmokeRunner`.
     init(
-        language: LanguageSetting, setup: SetupSetting, experiments: ExperimentsSetting, isDeveloper: Bool = false,
-        smoke: (script: WKUserScript, handler: WKScriptMessageHandler, name: String)? = nil,
-        reopen: @escaping @Sendable () -> Void = {}
+        keyboard: KeyboardSide, language: LanguageSetting, setup: SetupSetting, isDeveloper: Bool = false,
+        smoke: (script: WKUserScript, handler: WKScriptMessageHandler, name: String)? = nil
     ) {
         self.language = language
         self.setup = setup
         isSmoke = smoke != nil
         let resources = Bundle.main.resourceURL ?? Bundle.main.bundleURL
         schemeHandler = SchemeHandler(store: ResourceStore(root: resources.appendingPathComponent("ui", isDirectory: true)))
-        // The only places that decide what a check may ask of the keyboard.
-        wireless = smoke == nil ? WirelessSystem.monitor(experiments) : nil
-        bridge = ScriptBridge(service: BridgeService(
-            controller: SystemKeyboard.controller(isCheck: smoke != nil), access: smoke == nil ? .full : .readOnly,
-            wireless: wireless, language: language, setup: setup, openSettings: WirelessSystem.openSettings, reopen: reopen))
+        wireless = keyboard.wireless
+        service = keyboard.service
+        bridge = ScriptBridge(service: keyboard.service)
 
         let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: Self.ownStore)
         configuration.setURLSchemeHandler(schemeHandler, forURLScheme: AppOrigin.scheme)
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         let content = configuration.userContentController
@@ -69,6 +81,7 @@ final class WebWindow: NSObject {
 
         webView.navigationDelegate = self
         webView.uiDelegate = self
+        window.delegate = self
         window.title = AppDelegate.appName
         window.contentMinSize = Self.smallestSize
         window.contentView = webView
@@ -85,15 +98,74 @@ final class WebWindow: NSObject {
         loadPage()
     }
 
-    private func loadPage() { webView.load(URLRequest(url: AppOrigin.start(in: language.current, setup: setup.current))) }
+    private func loadPage() {
+        service.pageIsGone() // the one there was, if any
+        webView.load(URLRequest(url: AppOrigin.start(in: language.current, setup: setup.current)))
+    }
 
     /// Opens the setup guide on the page; see `hi75Event` in app.js. Nothing while the page is loading.
     func openSetup() { webView.evaluateJavaScript("window.hi75Event && window.hi75Event({ type: 'setup' })", completionHandler: nil) }
 
+    /// The user is back from another app, perhaps from System Settings.
+    func appBecameActive() { webView.evaluateJavaScript("window.hi75Event && window.hi75Event({ type: 'active' })", completionHandler: nil) }
+
     func show() {
+        turn += 1 // it may be on its way out
+        if isClosed {
+            isClosed = false
+            activityMonitor?.report()
+        }
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(webView)
         NSApp.activate()
+    }
+
+    // MARK: The end of a window the app goes on without
+
+    /// How long the page may take to be done with what was chosen on it: two changes over Bluetooth, and some.
+    private static let longestWait: TimeInterval = 30
+
+    /// Waits until the page has nothing more to write, and then lets go of all there is of WebKit.
+    /// `completion` is not called when the window is shown again before that; it is told whether something
+    /// that was chosen on the page is lost with it.
+    ///
+    /// A write that is on its way is `BridgeService`'s, and ends there whatever happens here. What the page
+    /// still keeps to itself, a second choice made during a write, is why the page is asked.
+    func letGo(completion: @escaping (_ hasLostAChoice: Bool) -> Void) {
+        turn += 1
+        wireless?.setVisible(false)
+        let current = turn
+        let end = { [weak self] (isSettled: Bool) in
+            guard let self, turn == current else { return }
+            dispose()
+            // It is also busy with an open dialog, but that is no choice anybody made.
+            let wasBusy = service.pageIsGone()
+            completion(wasBusy && !isSettled)
+        }
+        webView.callAsyncJavaScript("if (window.hi75Settled) await window.hi75Settled()", arguments: [:], in: nil, in: .page) { result in
+            if case .success = result { end(true) } else { end(false) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.longestWait) { end(false) }
+    }
+
+    private func dispose() {
+        turn += 1
+        activityMonitor?.stop()
+        activityMonitor = nil
+        wireless?.setVisible(false)
+        webView.stopLoading()
+        webView.navigationDelegate = nil
+        webView.uiDelegate = nil
+        let content = webView.configuration.userContentController
+        content.removeAllScriptMessageHandlers()
+        content.removeAllUserScripts()
+        window.delegate = nil
+        window.contentView = nil
+        window.setFrameAutosaveName("") // free for the next one
+    }
+
+    private func tellWriting() {
+        webView.evaluateJavaScript("window.hi75Event && window.hi75Event({ type: 'writing', isOn: \(isWrittenElsewhere) })", completionHandler: nil)
     }
 
     func startFollowingActivity() {
@@ -106,10 +178,9 @@ final class WebWindow: NSObject {
         monitor.report()
     }
 
-    func closeBridge(completion: @escaping @MainActor @Sendable () -> Void) { bridge.close(completion: completion) }
-
     private func loadEnded(_ error: Error?) {
         activityMonitor?.report()
+        if isWrittenElsewhere { tellWriting() }
         onLoad?(error)
         guard let error, !isSmoke else { return }
         showAlert(.critical, AppStrings.pageNotLoaded, AppStrings.pageNotLoadedDetail(LocalizedText(describing: error)))
@@ -123,6 +194,13 @@ final class WebWindow: NSObject {
         alert.informativeText = detail[language]
         alert.addButton(withTitle: AppStrings.close[language])
         alert.beginSheetModal(for: window)
+    }
+}
+
+extension WebWindow: NSWindowDelegate {
+    func windowWillClose(_ notification: Notification) {
+        isClosed = true
+        onClose()
     }
 }
 

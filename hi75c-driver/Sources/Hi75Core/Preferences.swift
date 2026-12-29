@@ -57,8 +57,8 @@ public struct Experiments: Codable, Equatable, Sendable {
 
 /// What the user chose for the app itself, as kept in `preferences.json` in the support folder.
 ///
-/// To add one: a property, a line in `init(from:)`, and its key. Every value is optional and is read
-/// on its own, so one that is missing or damaged says "not chosen" and takes nothing else with it.
+/// To add one: a property, a line in `init(from:)`, and its key. Every value is read on its own, so
+/// one that is missing or damaged says "not chosen", or off, and takes nothing else with it.
 public struct Preferences: Codable, Equatable, Sendable {
     /// Nil: follow the Mac.
     public var language: Language?
@@ -69,13 +69,24 @@ public struct Preferences: Codable, Equatable, Sendable {
     /// Nil: all off.
     public var experiments: Experiments?
 
-    public init(language: Language? = nil, setup: SetupProgress? = nil, experiments: Experiments? = nil) {
+    /// Whether the app has an item in the menu bar and stays running without its window.
+    public var keepInMenuBar: Bool
+    /// Whether the user asked for the app to be opened at login. What macOS made of that is asked of
+    /// macOS; see `MenuBarSetting`.
+    public var openAtLogin: Bool
+
+    public init(
+        language: Language? = nil, setup: SetupProgress? = nil, experiments: Experiments? = nil, keepInMenuBar: Bool = false,
+        openAtLogin: Bool = false
+    ) {
         self.language = language
         self.setup = setup
         self.experiments = experiments
+        self.keepInMenuBar = keepInMenuBar
+        self.openAtLogin = openAtLogin
     }
 
-    private enum CodingKeys: String, CodingKey, CaseIterable { case language, setup, experiments }
+    private enum CodingKeys: String, CodingKey, CaseIterable { case language, setup, experiments, keepInMenuBar, openAtLogin }
     static let keys = CodingKeys.allCases.map(\.rawValue)
 
     public init(from decoder: Decoder) throws {
@@ -83,6 +94,20 @@ public struct Preferences: Codable, Equatable, Sendable {
         language = try? values.decodeIfPresent(Language.self, forKey: .language)
         setup = try? values.decodeIfPresent(SetupProgress.self, forKey: .setup)
         experiments = try? values.decodeIfPresent(Experiments.self, forKey: .experiments)
+        // Anything but a plain `true` is off.
+        keepInMenuBar = (try? values.decodeIfPresent(Bool.self, forKey: .keepInMenuBar)) ?? false
+        openAtLogin = (try? values.decodeIfPresent(Bool.self, forKey: .openAtLogin)) ?? false
+    }
+
+    /// The two about the app itself are not written while they are off, so that the file of somebody who
+    /// never switches them on stays as it was.
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encodeIfPresent(language, forKey: .language)
+        try values.encodeIfPresent(setup, forKey: .setup)
+        try values.encodeIfPresent(experiments, forKey: .experiments)
+        if keepInMenuBar { try values.encode(true, forKey: .keepInMenuBar) }
+        if openAtLogin { try values.encode(true, forKey: .openAtLogin) }
     }
 }
 

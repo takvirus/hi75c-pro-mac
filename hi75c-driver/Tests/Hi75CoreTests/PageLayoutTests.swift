@@ -8,7 +8,7 @@ import XCTest
 /// simulated keyboard: every text stays where it belongs, and everything it needs is in the app.
 @MainActor
 final class PageLayoutTests: XCTestCase {
-    private final class Handler: NSObject, WKURLSchemeHandler {
+    final class Handler: NSObject, WKURLSchemeHandler {
         let store: ResourceStore
         private(set) var paths: [String] = []
         private(set) var refused: [String] = []
@@ -34,7 +34,7 @@ final class PageLayoutTests: XCTestCase {
         let texts: [Text]
     }
 
-    private struct Page {
+    struct Page {
         let web: WKWebView
         let handler: Handler
 
@@ -50,12 +50,15 @@ final class PageLayoutTests: XCTestCase {
 
     override func setUp() async throws { folder = try TemporaryFolder() }
 
-    private func open(_ language: String) async throws -> Page {
+    private func open(_ language: String) async throws -> Page { try await Self.open(language, in: folder) }
+
+    /// `script` runs before the page's own.
+    static func open(_ language: String, in folder: TemporaryFolder, script: String = "") async throws -> Page {
         _ = NSApplication.shared
         let root = folder.url.appendingPathComponent("ui")
         let copy = Process()
         copy.executableURL = URL(fileURLWithPath: "/bin/bash")
-        copy.arguments = [Self.package.appendingPathComponent("Scripts/copy-ui.sh").path, root.path]
+        copy.arguments = [package.appendingPathComponent("Scripts/copy-ui.sh").path, root.path]
         try copy.run()
         copy.waitUntilExit()
         XCTAssertEqual(copy.terminationStatus, 0)
@@ -68,6 +71,7 @@ final class PageLayoutTests: XCTestCase {
         configuration.websiteDataStore.proxyConfigurations = [ProxyConfiguration(socksv5Proxy: .hostPort(host: "127.0.0.1", port: 9))]
         let watch = "window.top.refusals ??= []; addEventListener('securitypolicyviolation', (e) => window.top.refusals.push(`${e.effectiveDirective} ${e.blockedURI}`));"
         configuration.userContentController.addUserScript(WKUserScript(source: watch, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        if !script.isEmpty { configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
         // The size the window opens with, less the title bar it does not have here.
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1100, height: 760), configuration: configuration)
         web.load(URLRequest(url: URL(string: "hi75://app/index.html?lang=\(language)")!))
@@ -76,7 +80,7 @@ final class PageLayoutTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(100))
             if (try? await page.run(Bool.self, "return Boolean(window.HI75Bridge?.mock && document.querySelector('.tab'))")) == true { break }
         }
-        let layout = try String(contentsOf: Self.package.deletingLastPathComponent().appendingPathComponent("hi75c-app-ui/tools/layout.js"), encoding: .utf8)
+        let layout = try String(contentsOf: package.deletingLastPathComponent().appendingPathComponent("hi75c-app-ui/tools/layout.js"), encoding: .utf8)
         _ = try await page.run(Bool.self, layout + "\nawait HI75Layout.settle(); return true")
         return page
     }

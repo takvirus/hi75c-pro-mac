@@ -45,6 +45,9 @@ public struct LocalizedText: Codable, Equatable, Hashable, Sendable {
     /// For what is no language: names, codes, paths, and texts stored by the user. Never a literal.
     public init(verbatim text: String) { self.init(vi: text, en: text) }
 
+    /// Put together from texts, or by the rules of a language. Never a literal.
+    public init(in language: (Language) -> String) { self.init(vi: language(.vi), en: language(.en)) }
+
     /// What to tell the user about an error, whatever its type.
     ///
     /// The text macOS has for its own errors comes in the language of the Mac and cannot be asked for

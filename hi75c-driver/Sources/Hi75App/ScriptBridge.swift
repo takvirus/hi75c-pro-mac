@@ -30,8 +30,4 @@ final class ScriptBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
         }
     }
-
-    func close(completion: @escaping @MainActor @Sendable () -> Void) {
-        service.close { DispatchQueue.main.async { completion() } }
-    }
 }
