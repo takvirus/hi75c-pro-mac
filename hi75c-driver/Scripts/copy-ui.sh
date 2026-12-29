@@ -15,3 +15,9 @@ copy() {
 
 copy "$repo/hi75c-app-ui" "$1" check.mjs
 copy "$repo/hi75c-pro" "$1/shortcuts" check-data.mjs
+
+# The font of both pages; see fonts.css for why one level up is right there and here. Its licence goes
+# with the others, in Resources/licenses.
+[ -f "$repo/fonts/fonts.css" ] || { echo "error: $repo/fonts/fonts.css is missing" >&2; exit 1; }
+mkdir -p "$1/fonts"
+cp "$repo/fonts/fonts.css" "$repo/fonts/"*.woff2 "$1/fonts/"

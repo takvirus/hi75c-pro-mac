@@ -128,9 +128,41 @@ public struct WirelessStateReply: Codable, Equatable, Sendable {
 /// a request keeps the keyboard from going to sleep is not known. The census is the one exception: the
 /// user starts it, it then reads again and again for 90 seconds at most, and goes on in a hidden window.
 ///
-/// `tick` looks at the system only, so calling it often costs the keyboard nothing.
+/// `tick` looks at the system only, so calling it often costs the keyboard nothing. It does cost the
+/// Mac something, so it is called often only while something is pending; see `Pace`.
 public final class WirelessMonitor: @unchecked Sendable {
-    static let tickInterval: TimeInterval = 0.5
+    /// How often `tick` is called. A read or a write that somebody asked for starts as soon as it ever
+    /// did: whatever makes something pending ticks, or changes the pace, at once. A read that nobody
+    /// asked for, because the keyboard was plugged in or the typing ended, may start up to one slow
+    /// interval later than the rules of `tick` would allow.
+    enum Pace: CaseIterable {
+        /// Nobody can see the page, or the app is closing.
+        case none
+        case slow, fast
+
+        var interval: TimeInterval? {
+            switch self {
+            case .none: nil
+            case .slow: 2
+            case .fast: 0.5
+            }
+        }
+
+        /// How much later than that a tick may come, so that macOS can wake for several things at once.
+        var leeway: TimeInterval { (interval ?? 0) / 5 }
+    }
+
+    /// The one place that decides it. A new flag that makes something pending belongs in here.
+    static func pace(for state: State, hasCensus: Bool) -> Pace {
+        guard state.isVisible, !state.isStopped else { return .none }
+        // The Mac of somebody who never gives the permission stays like this. The first read is due then
+        // and cannot be made, and whether the permission has come is looked at every `accessInterval`
+        // only. The button that asks for it ticks at once.
+        let isReadable = state.access == .granted
+        let isPending = state.isAskedFor || (state.isFirstReadDue && isReadable) || state.isReading || state.writes > 0 || hasCensus
+        return isPending ? .fast : .slow
+    }
+
     /// How often to see whether the permission has come.
     static let accessInterval: TimeInterval = 2
     /// How long the keys have to be at rest.
@@ -140,13 +172,13 @@ public final class WirelessMonitor: @unchecked Sendable {
     /// The same when the user asks.
     static let manualInterval: TimeInterval = 0.5
 
-    private struct Reading<Value> {
+    struct Reading<Value> {
         var value: Value
         var date: Date
         var isOld = false
     }
 
-    private struct State {
+    struct State {
         var isVisible = false
         var isStopped = false
         var presence: WirelessPresence?
@@ -190,6 +222,8 @@ public final class WirelessMonitor: @unchecked Sendable {
     /// So that the log says once, not at every tick, that a read waits for the keys.
     private var isWaitNoted = false
     private var timer: DispatchSourceTimer?
+    /// Touched only on `queue`. That of `timer`.
+    private(set) var pace = Pace.none
     private let hasTimer: Bool
 
     /// Without a timer somebody else has to call `tick`; for tests.
@@ -223,20 +257,28 @@ public final class WirelessMonitor: @unchecked Sendable {
         updateTimer()
     }
 
-    private func updateTimer() {
+    private func updateTimer() { queue.async { self.keepPace() } }
+
+    /// Brings the one timer to the pace that fits now. After every tick, and after whatever else makes
+    /// something pending or ends it.
+    private func keepPace() {
+        dispatchPrecondition(condition: .onQueue(queue))
+        let wanted = lock.withLock { Self.pace(for: state, hasCensus: census != nil) }
+        guard wanted != pace else { return }
+        pace = wanted
         guard hasTimer else { return }
-        queue.async { [self] in
-            let isNeeded = lock.withLock { state.isVisible && !state.isStopped }
-            guard isNeeded != (timer != nil) else { return }
+        guard let interval = wanted.interval else {
             timer?.cancel()
             timer = nil
-            guard isNeeded else { return }
-            let source = DispatchSource.makeTimerSource(queue: queue)
-            source.setEventHandler { [weak self] in self?.tick() }
-            source.schedule(deadline: .now(), repeating: Self.tickInterval, leeway: .milliseconds(100))
-            source.activate()
-            timer = source
+            return
         }
+        let isNew = timer == nil
+        let source = timer ?? DispatchSource.makeTimerSource(queue: queue)
+        source.schedule(deadline: .now() + (isNew ? 0 : interval), repeating: interval, leeway: .milliseconds(Int(wanted.leeway * 1000)))
+        guard isNew else { return }
+        source.setEventHandler { [weak self] in self?.tick() }
+        source.activate()
+        timer = source
     }
 
     public func snapshot() -> WirelessStateReply {
@@ -285,6 +327,7 @@ public final class WirelessMonitor: @unchecked Sendable {
 
     func tick() {
         dispatchPrecondition(condition: .onQueue(queue))
+        defer { keepPace() }
         guard lock.withLock({ state.isVisible && !state.isStopped }), updatePresence().isWireless else { return }
         if lock.withLock({ state.access }) != .granted {
             if let last = lastAccessCheck, uptime() - last < Self.accessInterval { return }
@@ -468,6 +511,7 @@ public final class WirelessMonitor: @unchecked Sendable {
         queue.async { [self] in
             let error = work(desk)
             lock.withLock { state.writes -= 1 }
+            keepPace() // what the write did is read back, mostly
             completion(error)
         }
     }
@@ -600,7 +644,10 @@ public final class WirelessMonitor: @unchecked Sendable {
             guard census == nil else { throw CensusRefusal.isRunning.failure }
             census = (0, false)
         }
-        queue.async { self.takeCensus(desk) }
+        queue.async {
+            self.takeCensus(desk)
+            self.keepPace()
+        }
     }
 
     /// It ends before its next request. What was read until then is kept.

@@ -4,7 +4,7 @@
 battery and the OS mode, and adjust the keyboard's settings from a window, without memorising a
 single Fn shortcut.
 
-![macOS 26](https://img.shields.io/badge/macOS-26-black) ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange) ![Version 0.15.1](https://img.shields.io/badge/version-0.15.1-blue) ![MIT licence](https://img.shields.io/badge/licence-MIT-green) ![Unofficial](https://img.shields.io/badge/LEOBOG-unofficial-lightgrey)
+![macOS 26](https://img.shields.io/badge/macOS-26-black) ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange) ![Version 0.15.2](https://img.shields.io/badge/version-0.15.2-blue) ![MIT licence](https://img.shields.io/badge/licence-MIT-green) ![Unofficial](https://img.shields.io/badge/LEOBOG-unofficial-lightgrey)
 
 **English** · [Tiếng Việt](README.vi.md)
 
@@ -153,8 +153,8 @@ cd hi75c-app-ui && node check.mjs
 cd hi75c-pro && node check-data.mjs
 ```
 
-To work on the interface without a keyboard, serve `hi75c-app-ui/` with any static file server and
-open it in a browser. A panel at the bottom simulates the cable, the receiver, Bluetooth, and the
+To work on the interface without a keyboard, serve this folder, the one that holds `fonts/`, with
+any static file server and open `/hi75c-app-ui/` in a browser. A panel at the bottom simulates the cable, the receiver, Bluetooth, and the
 ways a write can end.
 
 Things worth knowing before changing how the app talks to the keyboard:
@@ -196,4 +196,6 @@ Released under the [MIT licence](LICENSE).
 
 The app that `make-app.sh` builds contains a copy of [libusb](https://libusb.info), which is under
 the LGPL 2.1; its licence is inside the app. The icons are from [Lucide](https://lucide.dev) (ISC).
+The font is [Be Vietnam Pro](https://github.com/bettergui/BeVietnamPro) (SIL Open Font License 1.1); its
+files are in `fonts/` and inside the app, which loads nothing from the network.
 See [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).

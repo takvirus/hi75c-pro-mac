@@ -95,21 +95,38 @@ private final class FakeWorld: WirelessLink, KeyActivity, @unchecked Sendable {
         }
     }
 
-    func monitor(isVisible: Bool = true) -> WirelessMonitor {
+    func monitor(isVisible: Bool = true, hasTimer: Bool = false) -> WirelessMonitor {
         let monitor = WirelessMonitor(
-            link: self, desk: nil, keys: self, log: { [unowned self] entry, _ in lock.withLock { entries.append(entry) } }, hasTimer: false,
+            link: self, desk: nil, keys: self, log: { [unowned self] entry, _ in lock.withLock { entries.append(entry) } }, hasTimer: hasTimer,
             uptime: { [unowned self] in time }, date: { [unowned self] in Date(timeIntervalSince1970: time) })
         monitor.setVisible(isVisible)
         return monitor
     }
 
-    /// Two ticks a second, as in the app.
+    /// Two ticks a second, as in the app while something is pending.
     func pass(_ seconds: TimeInterval, _ monitor: WirelessMonitor) {
         let end = time + seconds
         while time < end {
             monitor.step()
             time += 0.5
         }
+    }
+
+    /// Ticks when the timer of the app would. Returns how many there were.
+    @discardableResult
+    func passAtItsPace(_ seconds: TimeInterval, _ monitor: WirelessMonitor, each: (WirelessMonitor.Pace) -> Void = { _ in }) -> Int {
+        let end = time + seconds
+        var ticks = 0
+        while time < end, monitor.queue.sync(execute: { monitor.pace }) != .none {
+            let start = time
+            monitor.step()
+            ticks += 1
+            let pace = monitor.queue.sync { monitor.pace }
+            each(pace)
+            time = max(time, start + (pace.interval ?? 0))
+        }
+        time = max(time, end)
+        return ticks
     }
 
     func typeKey() { lastKeyAt = time }
@@ -123,6 +140,207 @@ extension WirelessMonitor {
 
 final class WirelessTests: XCTestCase {
     private let world = FakeWorld()
+
+    // MARK: How often it looks
+
+    /// Everything `State` holds is named here: what makes something pending, with the pace it asks for,
+    /// and what does not. A new property is in neither, and fails until somebody has decided.
+    func testPaceForEveryPropertyOfTheState() {
+        typealias State = WirelessMonitor.State
+        let idle = State(isVisible: true, presence: .bluetooth, access: .granted)
+        let flags: [String: (change: (inout State) -> Void, pace: WirelessMonitor.Pace)] = [
+            "isVisible": ({ $0.isVisible.toggle() }, .none),
+            "isStopped": ({ $0.isStopped.toggle() }, .none),
+            "isFirstReadDue": ({ $0.isFirstReadDue.toggle() }, .fast),
+            "isAskedFor": ({ $0.isAskedFor.toggle() }, .fast),
+            "isReading": ({ $0.isReading.toggle() }, .fast),
+            "writes": ({ $0.writes += 1 }, .fast),
+        ]
+        let facts: Set = ["presence", "access", "lastRead", "battery", "config", "receiverRead", "receiverBlock"]
+        let properties = Mirror(reflecting: idle).children.map { (name: $0.label ?? "?", value: $0.value) }
+        XCTAssertEqual(Set(properties.map(\.name)), facts.union(flags.keys), "a property nobody decided the pace for")
+        for (name, value) in properties where value is Bool || value is Int {
+            XCTAssertNotNil(flags[name], "\(name) may make something pending")
+        }
+        XCTAssertEqual(WirelessMonitor.pace(for: idle, hasCensus: false), .slow, "control: nothing is pending")
+        XCTAssertEqual(WirelessMonitor.pace(for: idle, hasCensus: true), .fast)
+        for (name, flag) in flags {
+            var state = idle
+            flag.change(&state)
+            let changed = zip(Mirror(reflecting: idle).children, Mirror(reflecting: state).children)
+                .filter { "\($0.value)" != "\($1.value)" }.map { $1.label ?? "?" }
+            XCTAssertEqual(changed, [name], "control: this and nothing else is changed")
+            XCTAssertEqual(WirelessMonitor.pace(for: state, hasCensus: false), flag.pace, name)
+            // Nothing makes up for a page that nobody sees, or an app that is closing.
+            for hide in [{ $0.isVisible = false }, { $0.isStopped = true }] as [(inout State) -> Void] {
+                var hidden = state
+                hide(&hidden)
+                if name != "isVisible" { XCTAssertEqual(WirelessMonitor.pace(for: hidden, hasCensus: true), .none, name) }
+            }
+        }
+        // Without the permission there is nothing to be fast for, although the first read is due.
+        for presence in [nil, .wired, .absent, .bluetooth, .receiver] as [WirelessPresence?] {
+            for access in [nil, .notDetermined, .denied, .granted] as [WirelessAccess?] {
+                for isDue in [false, true] {
+                    let state = State(isVisible: true, presence: presence, access: access, isFirstReadDue: isDue)
+                    let place = "\(String(describing: presence)) \(String(describing: access)) \(isDue)"
+                    XCTAssertEqual(WirelessMonitor.pace(for: state, hasCensus: false), isDue && access == .granted ? .fast : .slow, place)
+                }
+            }
+        }
+    }
+
+    /// What is pending may also be kept outside `State`, as the census is.
+    func testEveryPropertyOfTheMonitorIsKnownToThePace() {
+        let monitor = world.monitor()
+        XCTAssertEqual(Mirror(reflecting: monitor).children.compactMap(\.label), [
+            "link", "desk", "keys", "log", "uptime", "date", "chance", "queue", "lock",
+            "state", "census", // these two are what `pace(for:hasCensus:)` takes
+            "lastStart", "lastEnd", "lastAccessCheck", "connection", "isWaitNoted", "timer", "pace", "hasTimer",
+        ])
+    }
+
+    /// `BluetoothDesk` no longer trusts what it read over the receiver after a longer gap between two looks.
+    func testThePacesAreCloseEnoughForTheDesk() {
+        XCTAssertEqual(WirelessMonitor.Pace.allCases.map(\.interval), [nil, 2, 0.5])
+        XCTAssertEqual(WirelessMonitor.Pace.allCases.map(\.leeway), [0, 0.4, 0.1])
+        for pace in WirelessMonitor.Pace.allCases {
+            XCTAssertLessThan(2 * ((pace.interval ?? 0) + pace.leeway), BluetoothDesk.longestGap, "\(pace): two looks")
+        }
+    }
+
+    func testLooksInAnIdleMinute() {
+        // The fake has no receiver to open, so over it only without the permission.
+        let situations: [(WirelessPresence, WirelessAccess)] = [
+            (.wired, .granted), (.bluetooth, .granted), (.absent, .granted), (.bluetooth, .denied), (.receiver, .denied), (.receiver, .notDetermined),
+        ]
+        for (place, access) in situations {
+            let world = FakeWorld()
+            (world.place, world.permission) = (place, access)
+            let monitor = world.monitor()
+            world.pass(10, monitor)
+            let (before, reads) = (world.presenceChecks, world.sent.count)
+            world.pass(60, monitor)
+            XCTAssertEqual(world.presenceChecks - before, 120, "control: \(place), at the old pace")
+            let ticks = world.presenceChecks
+            world.passAtItsPace(60, monitor)
+            let looks = world.presenceChecks - ticks
+            print("looks in an idle minute, \(place), \(access): \(ticks - before) before, \(looks) after")
+            XCTAssertEqual(looks, 30, "\(place), \(access)")
+            XCTAssertEqual(world.sent.count, reads, "\(place): nothing is read by the clock")
+            monitor.setVisible(false)
+            XCTAssertEqual(world.passAtItsPace(60, monitor), 0, "hidden")
+            monitor.setVisible(true)
+            XCTAssertGreaterThan(world.passAtItsPace(60, monitor), 0, "control")
+            monitor.stop()
+            XCTAssertEqual(world.passAtItsPace(60, monitor), 0, "stopped")
+        }
+    }
+
+    /// Given while the app is running: seen at the next slow look, and the first read follows at once.
+    func testThePermissionIsSeenAtTheSlowPace() {
+        world.permission = .denied
+        let monitor = world.monitor()
+        world.passAtItsPace(20, monitor)
+        XCTAssertEqual(world.sent.count, 0, "control")
+        world.permission = .granted
+        let given = world.time
+        world.passAtItsPace(10, monitor)
+        XCTAssertEqual(world.reasons, [.firstSeen])
+        XCTAssertLessThanOrEqual((world.sent.first?.at ?? .infinity) - given, 2)
+    }
+
+    /// While the keys keep it waiting it looks twice a second, and slowly again when it is done.
+    func testLooksWhileAReadIsAskedFor() {
+        let monitor = world.monitor()
+        world.passAtItsPace(10, monitor)
+        world.isKeyHeld = true
+        monitor.refresh()
+        let before = world.presenceChecks
+        var paces: [WirelessMonitor.Pace] = []
+        world.passAtItsPace(20, monitor) { paces.append($0) }
+        XCTAssertEqual(Set(paces), [.fast])
+        world.isKeyHeld = false
+        world.lastKeyAt = world.time
+        let released = world.time
+        paces = []
+        world.passAtItsPace(40, monitor) { paces.append($0) }
+        let looks = world.presenceChecks - before
+        print("looks in a minute with a read asked for: \(looks)")
+        XCTAssertEqual(world.reasons, [.firstSeen, .user])
+        XCTAssertEqual(paces.last, .slow)
+        XCTAssertEqual(paces.lastIndex(of: .fast).map { $0 < 4 }, true, "slow as soon as it was read")
+        XCTAssertLessThan(looks, 70, "about 40 while it waits, and 20 after")
+        XCTAssertGreaterThanOrEqual(looks, 60)
+        let start = world.sent.filter { $0.at >= released }.map(\.at).min() ?? .infinity
+        XCTAssertLessThanOrEqual(start - released, WirelessMonitor.quietTime + 0.5, "as soon as before")
+    }
+
+    /// The price: a read nobody asked for waits for the next slow look. One that was asked for does not.
+    func testOnlyReadsNobodyAskedForStartLater() {
+        let slow = WirelessMonitor.Pace.slow.interval ?? 0
+        /// From `change` to the first request, in the worst case: right after a slow look.
+        func delay(_ change: (FakeWorld, WirelessMonitor) -> Void, from start: (FakeWorld) -> Void = { _ in }) -> TimeInterval {
+            let world = FakeWorld()
+            start(world)
+            let monitor = world.monitor()
+            world.passAtItsPace(20, monitor)
+            monitor.step()
+            let look = world.time
+            world.time += 0.01
+            change(world, monitor)
+            let changed = world.time
+            monitor.queue.sync {} // the tick of `refresh`
+            if world.sent.allSatisfy({ $0.at < changed }) { world.time = max(world.time, look + (monitor.queue.sync { monitor.pace }.interval ?? 0)) }
+            world.passAtItsPace(20, monitor)
+            return (world.sent.map(\.at).first { $0 >= changed } ?? .infinity) - changed
+        }
+        let typed = delay({ world, _ in world.typeKey() })
+        XCTAssertGreaterThan(typed, WirelessMonitor.quietTime + 0.5, "control: later than at the old pace")
+        XCTAssertLessThanOrEqual(typed, WirelessMonitor.quietTime + slow)
+        let seen = delay({ world, _ in world.place = .bluetooth }, from: { $0.place = .absent })
+        XCTAssertGreaterThan(seen, 0.5, "control")
+        XCTAssertLessThanOrEqual(seen, slow)
+        XCTAssertEqual(delay({ _, monitor in monitor.refresh() }), 0, "at once")
+    }
+
+    /// What a write did is read back as soon as before: the end of the write changes the pace, not the next look.
+    func testAWriteAndACensusChangeThePaceThemselves() throws {
+        let bench = try BluetoothBench(isLightingOn: true)
+        try bench.gather()
+        bench.pass(20)
+        let pace = { bench.monitor.queue.sync { bench.monitor.pace } }
+        XCTAssertEqual(pace(), .slow, "control: nothing is pending")
+        XCTAssertNil(bench.light(.init(effectId: 6)))
+        XCTAssertEqual(pace(), .fast)
+        bench.pass(20)
+        XCTAssertEqual(pace(), .slow)
+        try bench.census()
+        XCTAssertEqual(pace(), .slow, "it is over")
+    }
+
+    /// With the timer of the app, in real time.
+    func testTheTimerFollowsThePace() {
+        let monitor = world.monitor(hasTimer: true)
+        func looks(in seconds: TimeInterval) -> Int {
+            let before = monitor.queue.sync { world.presenceChecks }
+            Thread.sleep(forTimeInterval: seconds)
+            return monitor.queue.sync { world.presenceChecks } - before
+        }
+        Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertEqual(monitor.queue.sync { world.reasons }, [.firstSeen], "at once, not after the first interval")
+        XCTAssertLessThanOrEqual(looks(in: 1.5), 1, "slow")
+        monitor.queue.sync { world.isKeyHeld = true }
+        monitor.refresh()
+        XCTAssertGreaterThanOrEqual(looks(in: 2.2), 4, "fast while it waits: one at once, then two a second")
+        monitor.queue.sync { (world.isKeyHeld, world.time) = (false, world.time + 10) }
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertEqual(monitor.queue.sync { world.reasons }, [.firstSeen, .user])
+        XCTAssertLessThanOrEqual(looks(in: 1.5), 1, "slow again")
+        monitor.setVisible(false)
+        XCTAssertEqual(looks(in: 2.6), 0, "hidden")
+        monitor.stop()
+    }
 
     // MARK: Which device
 

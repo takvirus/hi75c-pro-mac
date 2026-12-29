@@ -29,14 +29,11 @@ public struct ResourceStore: Sendable {
         "woff2": "font/woff2",
     ]
 
-    /// What a bundled page may load: its own files, and the two Google Fonts hosts.
-    /// 'unsafe-inline' is for the `onload` attribute on the font stylesheet.
+    /// What a bundled page may load: its own files, by element or by style sheet, and nothing from
+    /// anywhere else. The pages say the same of themselves, for the simulation in a browser.
     static let contentSecurityPolicy = [
         "default-src 'none'",
-        "script-src \(AppOrigin.scheme): 'unsafe-inline'",
-        "style-src \(AppOrigin.scheme): 'unsafe-inline' https://fonts.googleapis.com",
-        "font-src \(AppOrigin.scheme): https://fonts.gstatic.com",
-        "img-src \(AppOrigin.scheme): data:",
+        "script-src \(AppOrigin.scheme):", "style-src \(AppOrigin.scheme):", "font-src \(AppOrigin.scheme):",
         "frame-src \(AppOrigin.scheme):",
         "connect-src 'none'", "object-src 'none'", "base-uri 'none'", "form-action 'none'",
     ].joined(separator: "; ")

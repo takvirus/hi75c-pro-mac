@@ -1,11 +1,12 @@
 // Checks the data, the mock keyboard, the write queue, the wizard and the page wiring.
 // Usage: node check.mjs   (exit 1 on any failure)
+//        node check.mjs --idle   only what the page does while nothing happens, with a table
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import {
-  FakeElement, createWalk, failsLoudly, hasVietnamese, iconsInUse, keysInUse, loadPage, parallelTable, pictographs, shippedFiles, strayVietnamese, textsOf,
+  FONTS, FakeElement, addresses, createWalk, failsLoudly, fontRanges, hasVietnamese, iconsInUse, keysInUse, loadPage, loads, outside, parallelTable, pictographs, shippedFiles, strayVietnamese, textsOf,
 } from '../web-checks.mjs';
 
 const require = createRequire(import.meta.url);
@@ -24,8 +25,10 @@ let passed = 0;
    languages. The second alone would not do: a switch draws everything anew, and could hide that
    the page had forgotten to. */
 const walking = { isOn: false, pages: 0 };
+const onlyIdle = process.argv.includes('--idle');
 
 async function check(name, body) {
+  if (onlyIdle && !name.startsWith('idle: ')) return;
   try {
     Object.assign(walking, { isOn: false, pages: 0 });
     const population = await body();
@@ -999,7 +1002,7 @@ await check('error codes: every one the mock can throw is one the native side ca
 
 /* ---------- Page wiring ---------- */
 
-await check('page: every looked-up id and CSS variable exists, no browser dialogs, no other hosts', () => {
+await check('page: every looked-up id and CSS variable exists, no browser dialogs', () => {
   const [html, css, app, bridge] = ['index.html', 'style.css', 'app.js', 'bridge.js'].map(read);
   const scripts = app + bridge + ['i18n.js', 'strings.js', 'effects.js', 'setup.js', 'icons.js', 'icon.js'].map(read).join('');
   const ids = [...app.matchAll(/\$\('([\w-]+)'\)/g)].map((m) => m[1]);
@@ -1015,11 +1018,101 @@ await check('page: every looked-up id and CSS variable exists, no browser dialog
   assert.match('confirm("x")', dialogs);
   assert.doesNotMatch(scripts, dialogs);
 
-  const namespace = "'http://www.w3.org/2000/svg'"; // a name, not an address: nothing is loaded from it
-  assert.equal(scripts.split(namespace).length, 2, 'control: it is there once');
-  const hosts = new Set([...(html + css + scripts.replace(namespace, '')).matchAll(/https?:\/\/([^/"'\s]+)/g)].map((m) => m[1]));
-  assert.deepEqual([...hosts], ['fonts.googleapis.com']);
-  return `${new Set(ids).size} ids, ${used.size} variables, ${hosts.size} host`;
+  return `${new Set(ids).size} ids, ${used.size} variables`;
+});
+
+/* ---------- No network, one font ---------- */
+
+// Every file the app serves, as [name in the repository, text]; the font files themselves have none.
+const ROOT = file('../');
+const served = () => {
+  const pages = [['hi75c-app-ui/', 'check.mjs'], ['hi75c-pro/', 'check-data.mjs']]
+    .flatMap(([folder, left]) => shippedFiles(ROOT + folder, left).map((name) => folder + name));
+  const fonts = readdirSync(ROOT + FONTS).filter((name) => /\.(css|woff2)$/.test(name)).map((name) => FONTS + name);
+  return [...pages, ...fonts].map((name) => [name, name.endsWith('.woff2') ? '' : readFileSync(ROOT + name, 'utf8')]);
+};
+
+await check('no network: nothing that a page loads, and no address in it, is outside the app', () => {
+  // The lines the pages had before the font came with them, and one of each other kind: the control.
+  const before = [
+    '<link rel="preconnect" href="https://fonts.googleapis.com">',
+    '<link rel="stylesheet" media="print" onload="this.media=\'all\'" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&display=swap">',
+  ].join('\n');
+  assert.equal(loads('index.html', before).filter(([, address]) => outside(address)).length, 2, 'control');
+  assert.equal(addresses(before).length, 2, 'control');
+  for (const [name, text] of [
+    ['a.css', '@import "//a.example/b.css";'], ['a.css', 'src: url(https://a.example/b.woff2)'], ['a.css', "@import url('http://a.example/b.css');"],
+    ['a.html', '<img src=//a.example/b.png>'], ['a.html', "<script defer src='https://a.example/b.js'></script>"],
+  ]) assert.ok(loads(name, text).some(([, address]) => outside(address)), `control: ${text}`);
+  for (const text of ['fetch(url)', 'window.fetch(url)', 'new XMLHttpRequest()', 'new WebSocket(url)', 'new EventSource(url)', 'navigator.sendBeacon(url)', "import('./a.js')", 'new Image()']) {
+    assert.equal(loads('a.js', text).length, 1, `control: ${text}`);
+  }
+  assert.deepEqual(addresses("a = '//cdn.example/x'; b = `wss://${host}`; c = 1; // a comment"), ['//cdn.example/x', 'wss://${host}'], 'control');
+
+  const files = served();
+  assert.deepEqual(files.filter(([name]) => !/\.(html|css|js|woff2)$/.test(name)), [], 'a kind of file that this scan does not know');
+  const asked = files.flatMap(([name, text]) => loads(name, text).map(([how, address]) => ({ name, how, address })));
+  assert.deepEqual(asked.filter(({ how, address }) => how === 'call' || outside(address) || / (style|on\w+)$/.test(how)), []);
+  for (const { name, address } of asked) assert.ok(existsSync(fileURLToPath(new URL(address, new URL(`../${name}`, import.meta.url)))), `${name}: there is no ${address}`);
+
+  // Addresses that nothing is loaded from. The first is a name; the others are links to click.
+  const NAMES_ONLY = ['http://www.w3.org/2000/svg'];
+  const LINKS_TO_CLICK = [
+    'https://manuals.plus/aula/leobog-hi75c-pro-keyboard-manual',
+    'https://manuals.plus/m/450536bfcec5dd7d87cc644509ca63d9a58b13c58fffedd41e36a9edc87cd4d3',
+    'https://manuals.plus/asin/B0F9PBGWFP',
+  ];
+  const written = new Set(files.flatMap(([, text]) => addresses(text)));
+  assert.deepEqual([...written].sort(), [...NAMES_ONLY, ...LINKS_TO_CLICK].sort());
+  return `${files.length} files, ${asked.length} loads, ${LINKS_TO_CLICK.length} links to click`;
+});
+
+await check('no network: both pages and the app allow their own files and nothing else', () => {
+  const own = (frames) => `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; ${frames}base-uri 'none'; form-action 'none'`;
+  const policyOf = (name) => (readFileSync(ROOT + name, 'utf8').match(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/) || assert.fail(name))[1];
+  assert.equal(policyOf('hi75c-app-ui/index.html'), own("frame-src 'self'; "));
+  assert.equal(policyOf('hi75c-pro/index.html'), own(''));
+  // It counts only for what comes after it.
+  for (const name of ['hi75c-app-ui/index.html', 'hi75c-pro/index.html']) assert.doesNotMatch(readFileSync(ROOT + name, 'utf8').split('<meta http-equiv')[0], /<(link|script|style)/, name);
+  const [, list] = read(`${SOURCES}Hi75AppSupport/ResourceStore.swift`).match(/contentSecurityPolicy = \[([^\]]*)\]/) || assert.fail('the policy of the app is not found');
+  const parts = [...list.matchAll(/"([^"]*)"/g)].map((m) => m[1].replace('\\(AppOrigin.scheme):', "'self'"));
+  assert.deepEqual(parts, ["default-src 'none'", ...['script', 'style', 'font', 'frame'].map((kind) => `${kind}-src 'self'`), ...['connect-src', 'object-src', 'base-uri', 'form-action'].map((kind) => `${kind} 'none'`)]);
+});
+
+await check('font: one, with its three weights; every file is there and every file is used', () => {
+  const css = readFileSync(`${ROOT}${FONTS}fonts.css`, 'utf8');
+  const named = [...css.matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]).sort();
+  assert.deepEqual(readdirSync(ROOT + FONTS).filter((name) => !name.startsWith('.')).sort(), ['OFL.txt', 'fonts.css', ...named].sort());
+  assert.deepEqual([...new Set([...css.matchAll(/font-family: ([^;]+);/g)].map((m) => m[1]))], ['"Be Vietnam Pro"']);
+  assert.equal([...css.matchAll(/font-display: swap;/g)].length, named.length);
+  const bundled = new Set([...css.matchAll(/font-weight: (\d+);/g)].map((m) => m[1]));
+  for (const name of ['hi75c-app-ui/style.css', 'hi75c-pro/style.css']) {
+    const style = readFileSync(ROOT + name, 'utf8');
+    const weights = new Set([...style.matchAll(/font(?:-weight)?:\s*(\d00)\b/g)].map((m) => m[1]));
+    assert.deepEqual([...weights].sort(), [...bundled].sort(), `${name}: the weights in use`);
+    assert.match(style, /--font-body: "Be Vietnam Pro", system-ui, sans-serif;\n  --font-display: var\(--font-body\);\n  --font-legend: var\(--font-body\);/);
+  }
+  return `${named.length} files, weights ${[...bundled].join(' ')}`;
+});
+
+await check('font: it has every character of every text, but for a short list', () => {
+  // Left to the font of the system: signs of keys, and marks between words.
+  const SYSTEM = [...'⌘⌥←→'];
+  const ranges = fontRanges(readFileSync(`${ROOT}${FONTS}fonts.css`, 'utf8'));
+  const weights = [...new Set(ranges.map(([weight]) => weight))];
+  const isIn = (weight, char) => ranges.some(([w, from, to]) => w === weight && char.codePointAt(0) >= from && char.codePointAt(0) <= to);
+  const missing = (text) => [...new Set(text)].filter((char) => char !== '\n' && !weights.every((weight) => isIn(weight, char)));
+  assert.deepEqual(missing('Ghi đè “phím” ế ộ ữ · … – — ’ ₫'), [], 'control');
+  assert.deepEqual(missing('Łódź ✓ 你'), ['Ł', 'ź', '✓', '你'], 'control');
+
+  // More than is shown: whole files, so that a text is read wherever it is written.
+  const swift = readdirSync(file(SOURCES), { recursive: true }).filter((name) => name.endsWith('.swift')).map((name) => [name, read(SOURCES + name).replace(/^ *\/\/.*$/gm, '')]);
+  const files = [...served().filter(([name]) => /\.(js|html)$/.test(name)), ...swift];
+  assert.ok(swift.some(([, text]) => text.includes('LocalizedText(')) && files.some(([, text]) => text.includes('Hiệu ứng')), 'control: the texts are among them');
+  const found = files.flatMap(([name, text]) => missing(text).map((char) => [name, char]));
+  assert.deepEqual(found.filter(([, char]) => !SYSTEM.includes(char)).map(([name, char]) => `${name}: ${char} U+${char.codePointAt(0).toString(16).toUpperCase()}`), []);
+  assert.deepEqual(SYSTEM.filter((char) => !found.some(([, other]) => other === char)), [], 'on the list for nothing');
+  return `${files.length} files, ${new Set(files.map(([, text]) => text).join('')).size} characters, ${SYSTEM.length} left to the system`;
 });
 
 /* ---------- The page itself, on a small stand-in for the DOM ---------- */
@@ -1040,15 +1133,26 @@ const walk = createWalk(isAlike);
 async function openPage(keyboard, { language = 'vi', ours = [], mock = null, isWalked = true, search = '' } = {}) {
   // A reply is a copy, like a trip through JSON would make it. Timers run only when poll() says so.
   if (isWalked) walking.pages += 1;
-  let timers = [];
+  let timers = []; // those that wait: { id, run, ms, at }
+  let now = 0;
+  const made = { timers: 0, calls: [] }; // since the page was opened
   let isLooking = false;
-  const call = async (method, params) => (isLooking ? {} : JSON.parse(JSON.stringify(keyboard.handle(method, params))));
+  const call = async (method, params) => {
+    if (isLooking) return {};
+    made.calls.push(method);
+    return JSON.parse(JSON.stringify(keyboard.handle(method, params)));
+  };
+  const setTimer = (run, ms) => {
+    made.timers += 1;
+    timers.push({ id: made.timers, run, ms, at: now + ms });
+    return made.timers;
+  };
   const { $, root, window, document } = loadPage(file('./'), {
     language,
     search,
     without: ['bridge.js'],
     window: { HI75Bridge: { mock, call } },
-    globals: { setTimeout: (run, ms) => timers.push({ run, ms }) },
+    globals: { setTimeout: setTimer, clearTimeout: (id) => { timers = timers.filter((t) => t.id !== id); } },
   });
   document.baseURI = 'app://page/';
   document.head = new FakeElement('head');
@@ -1064,6 +1168,19 @@ async function openPage(keyboard, { language = 'vi', ours = [], mock = null, isW
     if (pageErrors.length > 0) throw pageErrors.splice(0)[0];
     look();
   };
+  // Lets `ms` of the simulated clock go by, with every timer that ends meanwhile, one after the other.
+  async function pass(ms) {
+    const end = now + ms;
+    for (;;) {
+      const [next] = timers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at);
+      if (!next) break;
+      now = next.at;
+      timers = timers.filter((t) => t !== next);
+      next.run();
+      await settle();
+    }
+    now = end;
+  }
   await settle();
   return {
     $,
@@ -1081,6 +1198,23 @@ async function openPage(keyboard, { language = 'vi', ours = [], mock = null, isW
       timers = timers.filter((t) => t.ms !== ms);
       for (const { run } of due) run();
       await settle();
+    },
+    pass,
+    waiting: () => timers.length,
+    // As the browser does when the window is covered or minimized, and as the app does when nobody is at the Mac.
+    setHidden: async (isHidden) => { document.hidden = isHidden; document.dispatch('visibilitychange'); await settle(); },
+    /* What goes on in `ms` of the simulated clock, after `begin`: changes of the page, timers started,
+       calls by name. */
+    count: async (ms, begin = () => {}) => {
+      const { timers: timersBefore, calls: { length: callsBefore } } = made;
+      root.mutations = [];
+      await begin();
+      await pass(ms);
+      const { mutations } = root;
+      root.mutations = null;
+      const calls = {};
+      for (const method of made.calls.slice(callsBefore)) calls[method] = (calls[method] || 0) + 1;
+      return { mutations, timers: made.timers - timersBefore, calls };
     },
     unplug: async () => { window.hi75Event({ type: 'connection', connection: 'none' }); await settle(); },
   };
@@ -4085,6 +4219,166 @@ await check('setup: the menu item opens it over any tab, but not over a dialog t
   await lost.click('open-setup');
   assert.equal(lost.$('setup').hidden, false);
   return '3 tabs, 1 section';
+});
+
+/* ---------- What the page does while nothing happens ----------
+   node check.mjs --idle runs these alone, and prints the table. */
+
+const MINUTE = 60e3;
+const LINKS = {
+  cable: () => calibrated(),
+  'Bluetooth, granted': () => airKeyboard(),
+  'no keyboard': () => { const keyboard = calibrated(); keyboard.setConnected(false); return keyboard; },
+};
+// Open, and past what the first replies change.
+const openIdle = async (keyboard, options) => { const page = await openPage(keyboard, { isWalked: false, ...options }); await page.pass(4000); return page; };
+const total = (calls) => Object.values(calls).reduce((sum, n) => sum + n, 0);
+const inWords = ({ mutations, timers, calls }) => `${mutations.length} mutations, ${timers} timers, ${total(calls)} calls (${Object.entries(calls).map(([name, n]) => `${name} ${n}`).join(', ')})`;
+// What was written, the most frequent first.
+const tally = (mutations) => Object.entries(mutations.reduce((n, m) => ({ ...n, [m]: (n[m] || 0) + 1 }), {})).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([m, n]) => `${n} × ${m}`).join(', ');
+const quiet = (seen, where) => assert.equal(seen.mutations.length, 0, `${where}: the page was written to while nothing changed: ${tally(seen.mutations)}`);
+
+await check('idle: a visible minute asks as often as ever and writes nothing to the page; a hidden one starts no timer and asks nothing', async () => {
+  const seen = {};
+  for (const [link, keyboard] of Object.entries(LINKS)) {
+    const page = await openIdle(keyboard());
+    const visible = await page.count(MINUTE);
+    await page.setHidden(true);
+    const waiting = page.waiting();
+    const hidden = await page.count(MINUTE);
+    if (onlyIdle) console.log(`${link}\n  visible: ${inWords(visible)}\n    ${tally(visible.mutations)}\n  hidden:  ${inWords(hidden)}, ${waiting} timers were waiting`);
+    seen[link] = { page, visible, waiting, hidden };
+  }
+  // The tab stop of a group is written down even where 0 is the default: WebKit may skip a button without it.
+  const groups = seen.cable.page.$('panel-light').all().filter((el) => el.getAttribute('role') === 'radiogroup');
+  assert.ok(groups.length > 3, `control: ${groups.length} groups`);
+  for (const group of groups) assert.equal(group.descendants().filter((el) => el.getAttribute('tabindex') === '0').length, 1, group.id);
+  for (const [link, { page, visible, waiting, hidden }] of Object.entries(seen)) {
+    quiet(visible, link);
+    assert.equal(visible.calls.status, MINUTE / 2000, `${link}: control: the page asks every 2 s`);
+    assert.equal(visible.timers, MINUTE / 2000, `${link}: one timer for each`);
+    assert.deepEqual([waiting, hidden.timers, hidden.calls, hidden.mutations], [0, 0, {}, []], `${link}: hidden`);
+    // Back: one look at once, not two, and then as before.
+    const { status, ...rest } = (await page.count(0, () => page.setHidden(false))).calls;
+    assert.deepEqual([status, total(rest)], [1, 1], `${link}: seen again`);
+    assert.deepEqual((await page.count(1999)).calls, {}, `${link}: and not again before the next poll`);
+    const after = await page.count(MINUTE);
+    assert.deepEqual([after.calls, after.timers, after.mutations], [visible.calls, visible.timers, []], `${link}: a minute later`);
+    // Hidden and seen many times over, as when windows are moved: never more than one round.
+    for (let i = 0; i < 5; i += 1) { await page.setHidden(true); await page.setHidden(false); }
+    assert.equal(page.waiting(), 1, `${link}: one timer after five times`);
+  }
+  // Hidden while a round of the poll is on its way: it ends, and nothing starts after it.
+  let hide = null;
+  const page = await openIdle(altered(calibrated(), { status: (r) => { if (hide) hide(); return r; } }));
+  let times = 0;
+  hide = () => { times += 1; page.document.hidden = true; page.document.dispatch('visibilitychange'); };
+  await page.pass(2000);
+  assert.deepEqual([times, page.waiting(), (await page.count(MINUTE)).calls], [1, 0, {}], 'hidden in the middle of a round');
+  return Object.entries(seen).map(([link, { visible }]) => `${link}: ${total(visible.calls)} calls`).join(', ');
+});
+
+/* The enumeration: every tab over every link and with every kind of trouble, and every state of the
+   guide. A new part of the page that draws itself again at every poll, or a new loop, is named here. */
+const TROUBLES = {
+  'not measured, so the calibration is open': () => createMockKeyboard(),
+  'another keyboard': () => { const keyboard = calibrated(); keyboard.setModel('B7'); return keyboard; },
+  busy: () => { const keyboard = calibrated(); keyboard.setBusy(true); return keyboard; },
+  'the status fails': () => altered(calibrated(), { status: failing('usb_error') }),
+  'config not readable': () => altered(calibrated(), { readState: failing('usb_error') }),
+  'an effect with its own colors': () => calibrated(2),
+  'a level above the measured one': () => { const keyboard = calibrated(); keyboard.poke(72, 9); return keyboard; },
+  'Bluetooth, to be asked': () => { const keyboard = calibrated(); onBluetooth('not_determined')(keyboard); return keyboard; },
+  'Bluetooth, refused': () => { const keyboard = calibrated(); onBluetooth('denied')(keyboard); return keyboard; },
+  'Bluetooth, viewing only': () => airKeyboard({ isOn: false }),
+  'Bluetooth, experiments': () => readyKeyboard(),
+  receiver: () => { const keyboard = calibrated(); keyboard.setConnected(false); keyboard.setReceiver(true); return keyboard; },
+};
+await check('idle: no tab over any link, in no trouble, and no state of the guide writes to the page while nothing changes, or keeps a timer when it is hidden', async () => {
+  const look = async (page, where) => {
+    const seen = await page.count(6000);
+    assert.ok(seen.timers >= 3, `${where}: control: ${seen.timers} timers`);
+    quiet(seen, where);
+    await page.setHidden(true);
+    const waiting = page.waiting();
+    const hidden = await page.count(6000);
+    assert.deepEqual([waiting, hidden.timers, hidden.calls, hidden.mutations], [0, 0, {}, []], `${where}: hidden`);
+    await page.setHidden(false);
+  };
+  let pages = 0;
+  for (const [name, keyboard] of Object.entries({ ...LINKS, ...TROUBLES })) {
+    const page = await openIdle(keyboard());
+    for (const place of ['light', 'keyboard', 'backups', 'shortcuts', 'lab']) {
+      if (place === 'lab' && page.$('lab-toggle').hidden && page.$('tab-lab').hidden) continue; // it could not be asked for
+      await toPlace(page, place);
+      await page.pass(4000);
+      await look(page, `${name}, ${place}`);
+      pages += 1;
+    }
+  }
+  assert.ok(pages > 70, `control: ${pages} pages`);
+  for (const [step, state] of allSetupStates) {
+    const { isMoment, ...way } = SETUP_WAYS[step][state];
+    if (isMoment) continue; // it is over at once
+    const page = await openSetup(step, { ...way, isWalked: false });
+    await page.pass(4000);
+    assert.equal(stateShown(page), `${step}.${state}`, 'control');
+    await look(page, `the guide, ${step}.${state}`);
+    pages += 1;
+  }
+  return `${pages} pages`;
+});
+
+await check('idle: the snapshots of the calibration are taken twice a second while it is on screen, and wait for nothing but that otherwise', async () => {
+  const snapshots = async (page, ms = 10e3) => { const { calls, timers } = await page.count(ms); return [calls.snapshot || 0, timers]; };
+  const page = await openIdle(createMockKeyboard());
+  assert.deepEqual(await snapshots(page), [20, 25], 'on screen: one every 500 ms, beside the poll');
+  await page.click('tab-keyboard');
+  await page.pass(500); // the last nap
+  assert.deepEqual(await snapshots(page), [0, 5], 'another tab: only the poll');
+  assert.equal((await page.count(0, () => page.click('tab-light'))).calls.snapshot, 1, 'back: at once');
+  assert.deepEqual(await snapshots(page), [20, 25]);
+  await page.setHidden(true);
+  assert.deepEqual([page.waiting(), await snapshots(page)], [0, [0, 0]]);
+  assert.equal((await page.count(0, () => page.setHidden(false))).calls.snapshot, 1);
+  assert.deepEqual(await snapshots(page), [20, 25], 'and no second loop beside it');
+  await page.window.hi75Event({ type: 'setup' });
+  await page.pass(500);
+  assert.deepEqual(await snapshots(page), [0, 5], 'the guide over it');
+  return '2 tabs, the guide, 1 hidden page';
+});
+
+await check('idle: a read that was asked for is followed closely, and let go when the page is hidden', async () => {
+  let isReading = false;
+  const inner = airKeyboard();
+  const page = await openIdle(altered(inner, { wirelessState: (r) => ({ ...r, isReading }), wirelessRefresh: (r) => { isReading = true; return r; } }));
+  await page.click('wireless-refresh');
+  const near = await page.count(2000);
+  assert.ok(near.calls.wirelessState >= 5, `control: every 400 ms: ${inWords(near)}`);
+  await page.setHidden(true);
+  assert.deepEqual([page.waiting(), total((await page.count(6000)).calls)], [0, 0]);
+  await page.setHidden(false);
+  isReading = false;
+  assert.deepEqual((await page.count(MINUTE)).calls.status, MINUTE / 2000, 'only the poll is left');
+  return inWords(near);
+});
+
+await check('idle: the page has one way to wait for the clock, and one way to write each kind of thing it draws again', () => {
+  const uses = (pattern) => withoutComments(read('app.js')).split('\n').map((line) => line.trim()).filter((line) => pattern.test(line));
+  assert.deepEqual(uses(/\b(setTimeout|setInterval|requestAnimationFrame|requestIdleCallback)\b/), ['const timer = setTimeout(() => end(true), ms);']);
+  assert.deepEqual(uses(/\.(hidden|disabled|tabIndex|className|title) = |\.setAttribute\(|\.style\.setProperty\(/), [
+    // h(), which makes the elements
+    "if (name === 'class') el.className = value;",
+    "else if (name === 'style') for (const [p, v] of Object.entries(value)) el.style.setProperty(p, v);",
+    "else el.setAttribute(name, value === true ? '' : isText(value) ? say(value) : value);",
+    'const setAttr = (el, name, value) => { if (el.getAttribute(name) !== String(value)) el.setAttribute(name, value); };',
+    'const setStyle = (el, name, value) => { if (el.style.getPropertyValue(name) !== value) el.style.setProperty(name, value); };',
+  ]);
+  // The app tells the page that nobody is at the Mac in the same way as the browser does.
+  const other = read(`${SOURCES}Hi75AppSupport/PageVisibility.swift`);
+  for (const part of ['hidden', 'visibilityState', 'visibilitychange']) assert.ok(other.includes(part), part);
+  assert.deepEqual(uses(/addEventListener\('visibilitychange'/).length, 2);
+  return '1 timer, 3 writers';
 });
 
 await check('guides: every label they quote is one that the app, or macOS, really shows, each in its own language', () => {

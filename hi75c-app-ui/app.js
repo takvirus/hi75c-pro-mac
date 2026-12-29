@@ -470,7 +470,6 @@
   const PLACES = { light: 'panel-light', keyboard: 'keyboard-view', wireless: 'wireless-view', backups: 'backups-view', lab: 'panel-lab' };
 
   const $ = (id) => document.getElementById(id);
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   const app = {
     tab: 'light',
@@ -520,6 +519,41 @@
     writes: 0, // bumped around every write; a read that overlapped one is dropped
   };
 
+  /* ---------- Waiting ----------
+     A page that nobody sees holds no timer at all: each one wakes the Mac, only to find that there is
+     nothing to do. So nap() is the only way here to wait for the clock, and until() to wait for
+     anything else. document.hidden is also what the app sets while nobody is at the Mac; see
+     PageVisibility.swift. */
+
+  const naps = new Set(); // how to end each one that is running
+  let watches = []; // { isTrue, resolve }
+
+  // Whether the time went by. It ends at once, with false, when the page is hidden.
+  function nap(ms) {
+    if (document.hidden) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const end = (isOver) => {
+        clearTimeout(timer);
+        naps.delete(end);
+        resolve(isOver);
+      };
+      const timer = setTimeout(() => end(true), ms);
+      naps.add(end);
+    });
+  }
+
+  // Looked at whenever the page is drawn, and when it is seen again.
+  const until = (isTrue) => new Promise((resolve) => {
+    if (isTrue()) resolve();
+    else watches.push({ isTrue, resolve });
+  });
+
+  function lookAgain() {
+    const due = watches.filter(({ isTrue }) => isTrue());
+    watches = watches.filter((watch) => !due.includes(watch));
+    for (const { resolve } of due) resolve();
+  }
+
   /* ---------- DOM helpers ---------- */
 
   function h(tag, props, ...children) {
@@ -534,6 +568,13 @@
     el.append(...children.flat().filter((c) => c !== undefined && c !== null && c !== false).map((c) => (isText(c) ? say(c) : c)));
     return el;
   }
+
+  /* The page is gone over every two seconds, and mostly nothing has changed. A write costs the
+     browser a look at the whole page even when it writes what is there already, so everything that
+     is drawn again goes through these. check.mjs counts what an idle page writes: nothing. */
+  const setProp = (el, name, value) => { if (el[name] !== value) el[name] = value; }; // a property; a yes or no is a Boolean
+  const setAttr = (el, name, value) => { if (el.getAttribute(name) !== String(value)) el.setAttribute(name, value); };
+  const setStyle = (el, name, value) => { if (el.style.getPropertyValue(name) !== value) el.style.setProperty(name, value); };
 
   // Write only real changes, so live regions do not repeat themselves.
   function setText(el, text) {
@@ -561,7 +602,7 @@
   function setMessage(el, text, sign = isError(el) ? icon('triangle-alert') : null) {
     if (sign) setSigned(el, sign, text);
     else setText(el, text || '');
-    el.hidden = !text;
+    setProp(el, 'hidden', !text);
   }
 
   const savingSign = () => icon('loader-circle');
@@ -570,7 +611,7 @@
   // What a strip over the page is told with.
   const LEVELS = { info: { icon: 'info' }, attention: { icon: 'triangle-alert' }, stopped: { icon: 'lock' } };
 
-  const setLabel = (el, text) => el.setAttribute('aria-label', say(text));
+  const setLabel = (el, text) => setAttr(el, 'aria-label', say(text));
 
   const button = (id, label, onclick, extra) => h('button', { type: 'button', class: 'btn', id, onclick, ...extra }, label);
 
@@ -599,11 +640,12 @@
   /* ---------- Keyboard drawing ---------- */
 
   function drawKey(key, props) {
-    const isWord = /[a-z0-9]{2}/i.test(key.label);
+    const legend = key.symbol || key.label; // the word "Command" is wider than its key at this size
+    const isWord = /[a-z0-9]{2}/i.test(legend);
     return h(
       'span',
       { class: 'key', style: { '--x': key.x, '--row': key.row, '--w': key.w, ...props } },
-      h('span', { class: 'cap' }, h('span', { class: 'top' }, h('span', { class: isWord ? 'main word' : 'main' }, key.label))),
+      h('span', { class: 'cap' }, h('span', { class: 'top' }, h('span', { class: isWord ? 'main word' : 'main' }, legend))),
     );
   }
 
@@ -628,11 +670,11 @@
   function tintBoard(board, slot, max, own) {
     const tint = FX.tintFor(slot.color, slot.brightness, max, 0);
     board.classList.toggle('is-multi', tint.hue !== null);
-    if (tint.token) board.style.setProperty('--led', ledColour(tint.token, own));
+    if (tint.token) setStyle(board, '--led', ledColour(tint.token, own));
     else board.style.removeProperty('--led');
     // The top face takes less of the light than the skirt and the gaps, which keeps the legends readable.
-    board.style.setProperty('--lit', `${Math.round(tint.strength * 100)}%`);
-    board.style.setProperty('--lit-top', `${Math.round(tint.strength * 30)}%`);
+    setStyle(board, '--lit', `${Math.round(tint.strength * 100)}%`);
+    setStyle(board, '--lit-top', `${Math.round(tint.strength * 30)}%`);
   }
 
   /* ---------- Option groups: brightness, speed, colour, effect ----------
@@ -673,12 +715,12 @@
       update({ value, busy, disabled, missing }) {
         const current = options.findIndex((o) => o.value === value);
         buttons.forEach((b, i) => {
-          b.setAttribute('aria-checked', String(i === current));
+          setAttr(b, 'aria-checked', String(i === current));
           b.classList.toggle('is-below', i < current);
-          b.tabIndex = i === Math.max(current, 0) ? 0 : -1;
-          b.disabled = Boolean(disabled) || (missing !== undefined && options[i].value === missing);
+          setAttr(b, 'tabindex', i === Math.max(current, 0) ? 0 : -1); // also the 0: without it, WebKit may skip a button on Tab
+          setProp(b, 'disabled', Boolean(disabled) || (missing !== undefined && options[i].value === missing));
         });
-        el.setAttribute('aria-busy', String(Boolean(busy)));
+        setAttr(el, 'aria-busy', String(Boolean(busy)));
       },
     };
   }
@@ -805,10 +847,7 @@
   async function rereadWireless() {
     await askWireless(() => call('wirelessRefresh'));
     // The usual poll would show the result up to two seconds late.
-    while (isWireless() && app.wireless.isReading && !document.hidden) {
-      await sleep(WIRELESS_READ_MS);
-      await refresh();
-    }
+    while (isWireless() && app.wireless.isReading && await nap(WIRELESS_READ_MS)) await refresh();
   }
 
   // Where the error of each is told.
@@ -1064,10 +1103,12 @@
     refresh();
   };
 
+  // When the page is seen again, the listener at the end of this file asks at once; this goes on from there.
   async function tickForever() {
+    if (!document.hidden) await refresh();
     for (;;) {
-      if (!document.hidden && !isWriting()) await refresh();
-      await sleep(TICK_MS);
+      if (!(await nap(TICK_MS))) await until(() => !document.hidden);
+      else if (!isWriting()) await refresh();
     }
   }
 
@@ -1087,14 +1128,21 @@
     runWizard(app.wizard);
   }
 
+  // Whether a key pressed now would matter to it, and be seen to.
+  function isWatching(run) {
+    const isOnScreen = isSetupOpen() ? app.setup.step === 'calibrate' : app.tab === 'light';
+    return isOnScreen && !document.hidden && !run.busy && run.state.step !== 'save';
+  }
+
   async function runWizard(run) {
-    while (app.wizard === run) {
-      const isOnScreen = isSetupOpen() ? app.setup.step === 'calibrate' : app.tab === 'light';
-      if (isOnScreen && !document.hidden && !run.busy && run.state.step !== 'save') {
-        await pollSnapshot(run);
-        if (app.wizard === run) render();
-      }
-      await sleep(SNAPSHOT_MS);
+    const isOver = () => app.wizard !== run;
+    for (;;) {
+      await until(() => isOver() || isWatching(run));
+      if (isOver()) return;
+      await pollSnapshot(run);
+      if (isOver()) return;
+      render();
+      await nap(SNAPSHOT_MS);
     }
   }
 
@@ -1236,11 +1284,11 @@
         for (const [i, item] of items.entries()) {
           const position = index < 0 || i < index ? 'done' : i === index ? 'current' : 'next';
           const li = item.title.parentElement;
-          li.className = `step is-${position}`;
-          if (position === 'current') li.setAttribute('aria-current', 'step');
+          setProp(li, 'className', `step is-${position}`);
+          if (position === 'current') setAttr(li, 'aria-current', 'step');
           else li.removeAttribute('aria-current');
           item.body.replaceChildren(...(position === 'current' ? buildBody(item) : []));
-          item.body.hidden = position !== 'current';
+          setProp(item.body, 'hidden', position !== 'current');
         }
         saving.replaceChildren(...(index < 0 ? [h('p', {}, t('wizard.save')), error, h('div', { class: 'actions' }, button('wizard-retry-save', [icon('refresh-cw'), t('wizard.saveAgain')], () => advanceWizard(run, { type: 'retrySave' })))] : []));
         if (builtStep !== null && index >= 0) items[index].title.focus({ preventScroll: true });
@@ -1251,9 +1299,9 @@
       setSigned(progress, state.message ? icon('triangle-alert') : savingSign(), index < 0 ? (state.message ? t('wizard.notSaved') : t('wizard.saving')) : t('wizard.progress', { number: index + 1, count: WIZARD_STEPS.length }));
       setText(live, liveText(state));
       setMessage(error, run.readError || state.message);
-      done.disabled = run.busy;
+      setProp(done, 'disabled', run.busy);
       const retrySave = $('wizard-retry-save');
-      if (retrySave) retrySave.hidden = !state.message;
+      if (retrySave) setProp(retrySave, 'hidden', !state.message);
       // The current step can be below the fold in the smallest window. Now that it has all its text.
       if (toScrollTo) toScrollTo.title.parentElement.scrollIntoView({ block: 'nearest' });
     }
@@ -1323,20 +1371,20 @@
       if (!next) app.draft = null;
       else if (!isSame) app.draft = { effectId, slot, held: next.rgb, value: `#${next.rgb}` };
       if (next && input.value !== app.draft.value) input.value = app.draft.value;
-      el.hidden = !FX.hasOwnColours(effectId);
+      setProp(el, 'hidden', !FX.hasOwnColours(effectId));
       setMessage(hint, next ? '' : colours ? t('colour.pickSlot') : t('colour.notRead'));
-      controls.hidden = !next;
-      note.hidden = !next;
+      setProp(controls, 'hidden', !next);
+      setProp(note, 'hidden', !next);
       update();
     }
 
     function update() {
       const isLocked = isWriting();
       if (app.draft) app.draft.value = input.value;
-      input.disabled = isLocked;
-      save.disabled = isLocked || !current || draft() === current.rgb;
-      reset.disabled = isLocked;
-      reset.hidden = !current || current.isFactory;
+      setProp(input, 'disabled', isLocked);
+      setProp(save, 'disabled', isLocked || !current || draft() === current.rgb);
+      setProp(reset, 'disabled', isLocked);
+      setProp(reset, 'hidden', !current || current.isFactory);
     }
 
     return { el, show };
@@ -1444,14 +1492,14 @@
       setText(name, known ? known.name : t('light.unknownEffect', { id: view.effectId }));
       setSigned(saveState, busy ? savingSign() : savedSign(), busy ? t('saving') : isSaved ? t('saved') : '');
       saveState.classList.toggle('is-saved', isSaved);
-      noSlot.hidden = Boolean(slot);
+      setProp(noSlot, 'hidden', Boolean(slot));
       setText(noSlot, view.effectId === FX.OFF_EFFECT
         ? t('light.isOff')
         : t('light.noSuchEffect', { id: view.effectId }));
 
       // A control that does nothing on this effect is not shown.
       const isUnused = { color: Boolean(slot) && !known.takesColor, speed: Boolean(slot) && !known.takesSpeed };
-      for (const f of Object.keys(isUnused)) fields[f].el.hidden = isUnused[f];
+      for (const f of Object.keys(isUnused)) setProp(fields[f].el, 'hidden', isUnused[f]);
       setMessage(unused, unusedText(isUnused));
 
       const board = preview.firstElementChild;
@@ -1496,7 +1544,7 @@
   function paintDot(dot, color, isOn, own) {
     dot.classList.toggle('is-multi', color === FX.MULTICOLOR);
     dot.classList.toggle('is-off', !isOn);
-    dot.style.setProperty('--led', ledColour(FX.tintFor(color, 1, 1, 0).token || '--led-6', own));
+    setStyle(dot, '--led', ledColour(FX.tintFor(color, 1, 1, 0).token || '--led-6', own));
   }
 
   /* ---------- Settings of the keyboard itself ---------- */
@@ -1598,9 +1646,9 @@
     return {
       el,
       update({ state, changes }) {
-        el.hidden = state !== 'review';
+        setProp(el, 'hidden', state !== 'review');
         setText(what, el.hidden ? '' : changesText(changes));
-        goOn.disabled = el.hidden || isWriting();
+        setProp(goOn, 'disabled', el.hidden || isWriting());
         setMessage(error, app.airError);
       },
     };
@@ -1670,13 +1718,13 @@
       old.classList.toggle('is-saved', !isSaving && isSaved);
       const rows = facts ? facts.map(({ name: term, text }) => h('div', {}, h('dt', {}, term), h('dd', {}, text))) : [];
       if (slotFacts.textContent !== rows.map((r) => r.textContent).join('')) slotFacts.replaceChildren(...rows);
-      slotFacts.hidden = !facts || isWritable;
+      setProp(slotFacts, 'hidden', !facts || isWritable);
       setMessage(slotNote, isSaving ? '' : noteFor(shown, facts));
       // Over Bluetooth a new effect's own settings are there as soon as its write has ended.
       const isComing = isAir && isSaving && !config.slot && Boolean(shown) && FX.isAdjustable(shown.id);
       for (const [name, f] of Object.entries(fields)) {
         const isUsed = Boolean(facts || isComing) && { brightness: true, speed: shown.takesSpeed, color: shown.takesColor }[name];
-        f.el.hidden = !isUsed;
+        setProp(f.el, 'hidden', !isUsed);
         if (!isUsed) continue;
         if (isComing) {
           f.group.update({ value: null, busy: true, disabled: true });
@@ -1738,7 +1786,7 @@
 
   // The strip under the top bar.
   function renderWireless() {
-    $('wireless-bar').hidden = !isWireless() || app.tab === 'shortcuts' || isSetupOpen();
+    setProp($('wireless-bar'), 'hidden', !isWireless() || app.tab === 'shortcuts' || isSetupOpen());
     if (!isWireless()) return;
     const { access, isReading } = app.wireless;
     setText($('wireless-what'), wirelessWhatText(app.wireless));
@@ -1746,16 +1794,16 @@
     for (const name of Object.keys(LEVELS)) $('wireless-bar').classList.toggle(`is-${name}`, name === level);
     setIcon($('wireless-bar'), icon(LEVELS[level].icon, { size: 20 }));
     setMessage($('wireless-read'), access === 'granted' ? wirelessReadText(app.wireless) : '');
-    $('wireless-refresh').hidden = access !== 'granted';
-    $('wireless-refresh').disabled = isReading || Boolean(app.receiver.busy);
+    setProp($('wireless-refresh'), 'hidden', access !== 'granted');
+    setProp($('wireless-refresh'), 'disabled', isReading || Boolean(app.receiver.busy));
     const ask = askToAllow(app.wireless);
-    $('wireless-allow').hidden = !ask;
+    setProp($('wireless-allow'), 'hidden', !ask);
     if (ask) setWords($('wireless-allow'), ask.label);
-    $('wireless-allow').disabled = isWriting();
-    $('wireless-backups').hidden = !(isBluetooth() && app.wireless.bluetoothLighting.isOn && airState() === 'locked');
+    setProp($('wireless-allow'), 'disabled', isWriting());
+    setProp($('wireless-backups'), 'hidden', !(isBluetooth() && app.wireless.bluetoothLighting.isOn && airState() === 'locked'));
     setMessage($('wireless-error'), app.interrupted ? t('state.interrupted') : app.wirelessError);
     // A dialog may still be open from before the cable came out.
-    for (const id of ['restore-confirm', 'colours-confirm']) $(id).disabled = true;
+    for (const id of ['restore-confirm', 'colours-confirm']) setProp($(id), 'disabled', true);
   }
 
   // What can be done over this link.
@@ -1866,16 +1914,16 @@
       const isRunning = app.receiver.busy === 'bluetooth';
       const isFree = !isWriting() && !isBusy;
       setSigned(link, isRunning ? savingSign() : icon('info'), isRunning ? t('lab.bt.running') : !isOnBluetooth ? t('lab.bt.other') : block ? t('lab.bt.ready') : join(bluetoothProblemsText(problems), ' '));
-      gathered.hidden = !isOnBluetooth;
-      toggle.setAttribute('aria-checked', String(isOn));
-      toggle.disabled = !isFree || !(isOn || isOnBluetooth); // off is possible anywhere
+      setProp(gathered, 'hidden', !isOnBluetooth);
+      setAttr(toggle, 'aria-checked', String(isOn));
+      setProp(toggle, 'disabled', !isFree || !(isOn || isOnBluetooth)); // off is possible anywhere
       setText(isAllowed, isOn ? t('lab.switch.on') : t('lab.switch.off'));
       setMessage(error, app.bluetoothError);
       setMessage(locked, isLocked ? t('lab.bt.locked') : '');
       setMessage(unsaved, isUnsaved ? t('lab.bt.unsaved') : '');
       for (const { id, start, refusal } of steps) {
         const step = bluetooth.steps.find((s) => s.id === id);
-        start.disabled = !isFree || !step.isEnabled;
+        setProp(start, 'disabled', !isFree || !step.isEnabled);
         setMessage(refusal, step.refusal ? step.refusal.message : '');
       }
       const state = JSON.stringify(bluetooth);
@@ -1887,7 +1935,7 @@
         const { last } = bluetooth.steps.find((s) => s.id === id);
         const lines = last ? [...bluetoothRunText(last, formatDate), t('lab.when', { time: formatDate(last.time) })] : [];
         result.replaceChildren(...lines.map((line) => h('p', {}, line)));
-        result.hidden = !last;
+        setProp(result, 'hidden', !last);
         const isBad = Boolean(last) && (BLUETOOTH_BAD.includes(last.verdict) || Boolean(last.check && last.check.kind === 'other'));
         const isRefuted = Boolean(last && last.check && last.check.kind !== 'as_intended');
         result.classList.toggle('is-ok', Boolean(last) && !isRefuted && ['nothingWrongSeen', 'applied'].includes(last.verdict));
@@ -1917,14 +1965,14 @@
 
     function update() {
       const { isOnBluetooth, lighting } = app.lab.bluetooth;
-      toggle.setAttribute('aria-checked', String(lighting.isOn));
-      toggle.disabled = isWriting() || app.lab.isBusy || !(lighting.isOn || isOnBluetooth); // off is possible anywhere
+      setAttr(toggle, 'aria-checked', String(lighting.isOn));
+      setProp(toggle, 'disabled', isWriting() || app.lab.isBusy || !(lighting.isOn || isOnBluetooth)); // off is possible anywhere
       setText(isAllowed, lighting.isOn ? t('lab.switch.on') : t('lab.switch.off'));
       setMessage(error, lighting.state === 'review' ? '' : app.airError); // the box tells it then
       const isElsewhere = !lighting.isOn && !isOnBluetooth && !['locked', 'held', 'review'].includes(lighting.state);
       const level = isElsewhere ? 'info' : AIR_LEVELS[lighting.state];
       setSigned(state, icon(LEVELS[level].icon), isElsewhere ? t('lab.bt.other') : AIR_STATES[lighting.state]);
-      toBackups.hidden = lighting.state !== 'locked';
+      setProp(toBackups, 'hidden', lighting.state !== 'locked');
       setMessage(known, lighting.known ? airSourceText(lighting.known, formatDate) : '');
       setMessage(outcome, airOutcomeText(lighting, formatDate), outcomeSign(lighting.last));
       setMessage(strays, lighting.state === 'locked' && lighting.changes.length > 0 ? t('air.lockedFor', { changes: changesText(lighting.changes) }) : '');
@@ -1947,8 +1995,8 @@
     function update() {
       const { lab } = app;
       setSigned(link, icon('info'), labLinkText(lab, isWired() ? null : app.wireless));
-      toggle.setAttribute('aria-checked', String(lab.isOn));
-      toggle.disabled = isWriting() || lab.isBusy || !(lab.isOn || lab.isOnReceiver); // off is possible anywhere
+      setAttr(toggle, 'aria-checked', String(lab.isOn));
+      setProp(toggle, 'disabled', isWriting() || lab.isBusy || !(lab.isOn || lab.isOnReceiver)); // off is possible anywhere
       setText(isAllowed, lab.isOn ? t('lab.switch.on') : t('lab.switch.off'));
       setMessage(error, app.labError);
     }
@@ -2029,13 +2077,13 @@
     function showCensus(census) {
       const { isEnabled, running, last } = census;
       setSigned(censusLink, running ? savingSign() : icon('info'), censusLinkText(census, isWired() ? null : app.wireless));
-      start.disabled = !isEnabled;
-      stop.disabled = !running;
-      stop.hidden = !running;
+      setProp(start, 'disabled', !isEnabled);
+      setProp(stop, 'disabled', !running);
+      setProp(stop, 'hidden', !running);
       setMessage(censusError, app.censusError);
       const lines = last ? [...censusText(last, formatDate), t('lab.when', { time: formatDate(last.time) })] : [];
       if (!isShown(censusResult, lines)) censusResult.replaceChildren(...linesOf(lines));
-      censusResult.hidden = !last;
+      setProp(censusResult, 'hidden', !last);
       censusResult.classList.toggle('is-ok', Boolean(last) && last.isWhole);
     }
 
@@ -2060,7 +2108,7 @@
 
   function showLab() {
     setMessage($('lab-dialog-error'), allowing.error);
-    for (const id of ['lab-confirm', 'lab-cancel']) $(id).disabled = allowing.busy;
+    for (const id of ['lab-confirm', 'lab-cancel']) setProp($(id), 'disabled', allowing.busy);
   }
 
   function openLabDialog() {
@@ -2093,7 +2141,7 @@
 
   function showBluetoothDialog() {
     setMessage($('bluetooth-dialog-error'), allowingBluetooth.error);
-    for (const id of ['bluetooth-confirm', 'bluetooth-cancel']) $(id).disabled = allowingBluetooth.busy;
+    for (const id of ['bluetooth-confirm', 'bluetooth-cancel']) setProp($(id), 'disabled', allowingBluetooth.busy);
   }
 
   function openBluetoothDialog() {
@@ -2118,7 +2166,7 @@
 
   function showAirDialog() {
     setMessage($('air-dialog-error'), allowingAir.error);
-    for (const id of ['air-confirm', 'air-cancel']) $(id).disabled = allowingAir.busy;
+    for (const id of ['air-confirm', 'air-cancel']) setProp($(id), 'disabled', allowingAir.busy);
   }
 
   function openAirDialog() {
@@ -2362,24 +2410,24 @@
         shownBackups = app.backups;
         const parts = app.backups ? splitBackups(app.backups) : { original: null, shown: [], older: [] };
         originalRow.replaceChildren(...[parts.original].filter(Boolean).map(backupRow));
-        original.hidden = !parts.original;
+        setProp(original, 'hidden', !parts.original);
         list.replaceChildren(...parts.shown.map(backupRow));
         olderList.replaceChildren(...parts.older.map(backupRow));
         olderCount = parts.older.length;
         setMessage(originalError, app.backups ? ORIGINAL_BACKUP[app.backups.original.state](app.backups.original) : '');
         setMessage(rule, app.backups ? t('backups.rule', { count: app.backups.automaticLimit }) : '');
       }
-      olderList.hidden = !app.areOlderShown || olderCount === 0;
-      older.hidden = olderCount === 0;
+      setProp(olderList, 'hidden', !app.areOlderShown || olderCount === 0);
+      setProp(older, 'hidden', olderCount === 0);
       setWords(older, app.areOlderShown ? t('backups.fewer') : t('backups.older', { count: olderCount }));
-      older.setAttribute('aria-expanded', String(app.areOlderShown));
+      setAttr(older, 'aria-expanded', String(app.areOlderShown));
 
       const { backup } = app.setup;
       const isLocked = isWriting() || !isUsable() || Boolean(backup && backup.state === 'saving');
       for (const rows of [originalRow, list, olderList]) {
-        for (const b of rows.querySelectorAll('[data-restore]')) b.disabled = isLocked;
+        for (const b of rows.querySelectorAll('[data-restore]')) setProp(b, 'disabled', isLocked);
       }
-      now.disabled = isLocked;
+      setProp(now, 'disabled', isLocked);
       setMessage(locked, isUsable() ? '' : t('backups.needCable'));
       // Over Bluetooth the strip under the top bar says it.
       setMessage(interrupted, app.interrupted && !isWired() && !isWireless() ? t('state.interrupted') : '');
@@ -2391,7 +2439,7 @@
 
       const { calibration, originalPalette } = app.status;
       setText(coloursText, !isUsable() ? t('colours.needCable') : ORIGINAL_COLOURS[originalPalette]);
-      coloursButton.disabled = originalPalette !== 'saved' || isLocked;
+      setProp(coloursButton, 'disabled', originalPalette !== 'saved' || isLocked);
       setSigned(coloursState, savedSign(), app.coloursRestored);
 
       const factsKey = calibrationKey(calibration);
@@ -2400,7 +2448,7 @@
         facts.replaceChildren(...calibrationFacts(calibration));
       }
       setWords(measure, calibration ? t('calibration.again') : t('calibration.now'));
-      measure.disabled = !isUsable();
+      setProp(measure, 'disabled', !isUsable());
 
       const hex = isUsable() && app.reading ? app.reading.rawHex : null;
       const dumpText = say(isBluetooth() ? t('raw.overBluetooth') : isUsable() ? t('wizard.reading') : t('raw.needCable'));
@@ -2436,8 +2484,8 @@
 
   function setRestoreBusy(busy) {
     restoring.busy = busy;
-    $('restore-confirm').disabled = busy;
-    $('restore-cancel').disabled = busy;
+    setProp($('restore-confirm'), 'disabled', busy);
+    setProp($('restore-cancel'), 'disabled', busy);
     showRestore();
   }
 
@@ -2484,8 +2532,8 @@
 
   function setColoursBusy(busy) {
     returning.busy = busy;
-    $('colours-confirm').disabled = busy;
-    $('colours-cancel').disabled = busy;
+    setProp($('colours-confirm'), 'disabled', busy);
+    setProp($('colours-cancel'), 'disabled', busy);
     showColours();
   }
 
@@ -2829,10 +2877,10 @@
   function renderSetup() {
     const { step, isComplete, backup } = app.setup;
     const isOpen = isSetupOpen();
-    $('setup').hidden = !isOpen;
-    $('panels').hidden = isOpen;
-    $('tabs').hidden = isOpen;
-    $('languages').hidden = step === SETUP.STEPS[0]; // two large buttons there instead
+    setProp($('setup'), 'hidden', !isOpen);
+    setProp($('panels'), 'hidden', isOpen);
+    setProp($('tabs'), 'hidden', isOpen);
+    setProp($('languages'), 'hidden', step === SETUP.STEPS[0]); // two large buttons there instead
     if (!isOpen) return;
     setupView = setupView || buildSetup();
     const v = setupView;
@@ -2842,17 +2890,17 @@
     for (const { step: s, mark, word, link, el } of v.items) {
       const progress = SETUP.progressOf(s, step, facts);
       if (el.className !== `setup-step is-${progress}`) {
-        el.className = `setup-step is-${progress}`;
+        setProp(el, 'className', `setup-step is-${progress}`);
         mark.replaceChildren(...(progress === 'done' ? [icon('check')] : progress === 'skipped' ? [icon('minus')] : []));
       }
       const isOptional = s === 'bluetooth' && progress === 'next';
       setText(word, progress === 'done' ? t('setup.isDone') : progress === 'skipped' ? t('setup.isSkipped') : isOptional ? t('setup.isOptional') : '');
-      if (s === step) link.setAttribute('aria-current', 'step');
+      if (s === step) setAttr(link, 'aria-current', 'step');
       else link.removeAttribute('aria-current');
     }
     setIcon(v.later, isComplete ? icon('x') : icon('clock'));
     setWords(v.later, isComplete ? t('setup.close') : t('setup.later'));
-    v.back.hidden = step === SETUP.STEPS[0];
+    setProp(v.back, 'hidden', step === SETUP.STEPS[0]);
 
     // Built anew only when what is on it changes, so that a poll moves nothing and keeps the focus.
     const summaryKey = step === 'ready' ? SETUP.TASKS.map((s) => SETUP.isDone(s, facts)).join() : '';
@@ -2862,12 +2910,12 @@
       const isHeld = v.step === step && document.activeElement && [v.body, v.foot].some((part) => part.contains(document.activeElement));
       const [title, lead] = SETUP_TITLES[step];
       const screen = SCREENS[step][state](facts);
-      $('setup').setAttribute('data-step', step);
-      $('setup').setAttribute('data-state', state);
+      setAttr($('setup'), 'data-step', step);
+      setAttr($('setup'), 'data-state', state);
       setText(v.title, title);
       setMessage(v.lead, screen.isLeadHidden ? '' : lead);
       const [tone, text] = screen.status || [null, ''];
-      v.status.className = `setup-status is-${tone}`;
+      setProp(v.status, 'className', `setup-status is-${tone}`);
       setSigned(v.status, tone && icon(TONES[tone].icon), text);
       v.body.replaceChildren(...(screen.view ? [screen.view.el] : screen.body || []).filter(Boolean));
       v.foot.replaceChildren(...screen.foot);
@@ -2968,6 +3016,11 @@
   }
 
   function render() {
+    drawPage();
+    lookAgain();
+  }
+
+  function drawPage() {
     renderVersion();
     renderConnection();
     renderBattery();
@@ -2985,10 +3038,10 @@
   function renderPart(part) {
     const chosen = choosePart(part);
     if (part === 'backups') {
-      $('backups-toggle').setAttribute('aria-expanded', String(areBackupsOpen()));
-      $('backups-view').hidden = !areBackupsOpen();
+      setAttr($('backups-toggle'), 'aria-expanded', String(areBackupsOpen()));
+      setProp($('backups-view'), 'hidden', !areBackupsOpen());
     }
-    if (part !== app.tab) $(`${part}-section`).hidden = !chosen;
+    if (part !== app.tab) setProp($(`${part}-section`), 'hidden', !chosen);
     if (!chosen) {
       if (mounted[part]) dropView(part);
       return;
@@ -3004,10 +3057,10 @@
 
   // The tab, and the one link that shows or hides it, at the very end of the keyboard tab.
   function renderLabTab() {
-    $('tab-lab').hidden = !labShown();
+    setProp($('tab-lab'), 'hidden', !labShown());
     const link = $('lab-toggle');
-    link.hidden = !app.lab;
-    link.disabled = isWriting() || Boolean(app.lab) && app.lab.isBusy;
+    setProp(link, 'hidden', !app.lab);
+    setProp(link, 'disabled', isWriting() || Boolean(app.lab) && app.lab.isBusy);
     if (app.lab) setWords(link, labShown() ? t('lab.hide') : t('lab.show'));
     setMessage($('lab-toggle-error'), app.labTabError);
   }
@@ -3067,9 +3120,9 @@
     app.receiver.saved = false;
     for (const t of TABS) {
       const isCurrent = t === tab;
-      $(`tab-${t}`).setAttribute('aria-selected', String(isCurrent));
-      $(`tab-${t}`).tabIndex = isCurrent ? 0 : -1;
-      $(`panel-${t}`).hidden = !isCurrent;
+      setAttr($(`tab-${t}`), 'aria-selected', String(isCurrent));
+      setAttr($(`tab-${t}`), 'tabindex', isCurrent ? 0 : -1);
+      setProp($(`panel-${t}`), 'hidden', !isCurrent);
     }
     if (moveFocus) $(`tab-${tab}`).focus();
     if (tab === 'shortcuts') openShortcuts();
@@ -3116,7 +3169,7 @@
   }
 
   function tellShortcuts() {
-    shortcuts.setAttribute('title', say(t('shortcuts.frame')));
+    setAttr(shortcuts, 'title', say(t('shortcuts.frame')));
     const page = shortcuts.contentWindow && shortcuts.contentWindow.HI75Shortcuts; // not there while it loads
     if (page) page.setLanguage(T.language());
   }
@@ -3137,9 +3190,9 @@
 
   function showLanguage(language) {
     T.setLanguage(language);
-    document.documentElement.setAttribute('lang', language);
+    setAttr(document.documentElement, 'lang', language);
     T.fillStatic(document, T);
-    for (const l of T.LANGUAGES) $(`lang-${l}`).setAttribute('aria-pressed', String(l === language));
+    for (const l of T.LANGUAGES) setAttr($(`lang-${l}`), 'aria-pressed', String(l === language));
   }
 
   // The page changes at once. The native side then changes the menus and remembers the choice.
@@ -3170,7 +3223,7 @@
   /* ---------- Start ---------- */
 
   if (bridge.mock) {
-    $('mock-bar').hidden = false;
+    setProp($('mock-bar'), 'hidden', false);
     bridge.mock.mountPanel($('mock-bar'));
   }
   fillIcons(document);
@@ -3189,6 +3242,7 @@
   $('backups-toggle').addEventListener('click', toggleBackups);
   $('lab-toggle').addEventListener('click', () => { if (app.lab && !isWriting()) showLabTab(!labShown()); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !isWriting()) refresh(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) for (const end of [...naps]) end(false); else lookAgain(); });
   render();
   tickForever();
 })();

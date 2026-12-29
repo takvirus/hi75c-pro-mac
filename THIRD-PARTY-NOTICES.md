@@ -60,9 +60,11 @@ contain libusb: `make-app.sh` copies the library installed by Homebrew into the 
 library, and copies its licence to `Contents/Resources/licenses/libusb-COPYING.txt`. The source
 code is at <https://github.com/libusb/libusb>.
 
-## Fonts
+## Be Vietnam Pro
 
-The pages load two fonts by link from Google Fonts. Neither is in this repository or in the app.
-
-- Be Vietnam Pro: SIL Open Font License 1.1.
-- Barlow Condensed: see [the font's page](https://fonts.google.com/specimen/Barlow+Condensed).
+The font of both pages is [Be Vietnam Pro](https://github.com/bettergui/BeVietnamPro), copyright 2021
+The Be Vietnam Pro Project Authors, under the SIL Open Font License, version 1.1. Six of its files, in
+three weights and for the Latin and the Vietnamese letters, are in this repository, in `fonts/`, and in
+the app, in `Contents/Resources/ui/fonts/`. They are unchanged from the package
+`@fontsource/be-vietnam-pro` 5.3.1. The licence is beside them as [`fonts/OFL.txt`](fonts/OFL.txt), and
+in the app as `Contents/Resources/licenses/Be-Vietnam-Pro-OFL.txt`.

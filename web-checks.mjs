@@ -160,15 +160,45 @@ export function failsLoudly(T) {
 
 /* ---------- A small stand-in for the DOM ---------- */
 
+/* `mutations` of the root of a page, when it is a list, takes a line for whatever a MutationObserver on
+   the document would report: a write to an attribute counts also when it writes the value that is
+   there, but taking away what is not there, or toggling a class to what it is, does not. Stricter than
+   a browser in one point: a style property counts even if it keeps its value. */
 export class FakeElement {
+  #reflected = { className: '', hidden: false, disabled: false, tabIndex: 0 };
   constructor(tag) {
-    Object.assign(this, { tag, children: [], attributes: {}, listeners: {}, className: '', hidden: false, disabled: false, tabIndex: 0, open: false });
+    Object.assign(this, { tag, children: [], attributes: {}, listeners: {}, open: false });
     this.vars = {};
-    this.style = { setProperty: (name, value) => { this.vars[name] = value; }, removeProperty: (name) => { delete this.vars[name]; } };
+    this.style = {
+      setProperty: (name, value) => { this.vars[name] = value; this.note(`style ${name}`); },
+      getPropertyValue: (name) => (name in this.vars ? String(this.vars[name]) : ''),
+      removeProperty: (name) => { if (name in this.vars) this.note(`style ${name}`); delete this.vars[name]; },
+    };
     this.classes = new Set(); // those toggled; the ones it was made with are in className
-    const toggle = (name, on) => (on ? this.classes.add(name) : this.classes.delete(name));
+    const toggle = (name, on) => {
+      if (this.classes.has(name) !== Boolean(on)) this.note(`class ${name}`);
+      return on ? this.classes.add(name) : this.classes.delete(name);
+    };
     this.classList = { toggle, add: (name) => toggle(name, true), remove: (name) => toggle(name, false) };
   }
+  note(what) {
+    let root = this;
+    while (root.parentElement) root = root.parentElement;
+    if (root.mutations) root.mutations.push(`${what} of ${this.tag}${this.id ? `#${this.id}` : ''}`);
+  }
+  #reflect(name, value, isNoted = true) {
+    const isOff = value === false && this.#reflected[name] === false;
+    this.#reflected[name] = value;
+    if (isNoted && !isOff) this.note(name);
+  }
+  get className() { return this.#reflected.className; }
+  set className(value) { this.#reflect('className', value); }
+  get hidden() { return this.#reflected.hidden; }
+  set hidden(value) { this.#reflect('hidden', value); }
+  get disabled() { return this.#reflected.disabled; }
+  set disabled(value) { this.#reflect('disabled', value); }
+  get tabIndex() { return this.#reflected.tabIndex; }
+  set tabIndex(value) { this.#reflect('tabIndex', value); }
   get id() { return this.attributes.id; }
   get dataset() { return Object.fromEntries(Object.entries(this.attributes).filter(([name]) => name.startsWith('data-')).map(([name, value]) => [name.slice(5), value])); }
   get firstElementChild() { return this.children.find((c) => c instanceof FakeElement); }
@@ -182,6 +212,7 @@ export class FakeElement {
       }
       this.children.push(node instanceof FakeElement ? node : String(node));
     }
+    if (nodes.length > 0) this.note('children');
   }
   prepend(node) {
     const rest = this.children.filter((c) => c !== node);
@@ -189,22 +220,28 @@ export class FakeElement {
     this.append(node, ...rest);
   }
   replaceChildren(...nodes) {
+    if (this.children.length > 0) this.note('children');
     for (const child of this.children) if (child instanceof FakeElement) child.parentElement = null;
     this.children = [];
     this.append(...nodes);
   }
   remove() {
+    if (this.parentElement) this.parentElement.note('children');
     if (this.parentElement) this.parentElement.children = this.parentElement.children.filter((c) => c !== this);
     this.parentElement = null;
   }
   setAttribute(name, value) {
     this.attributes[name] = String(value);
-    if (name === 'hidden') this.hidden = true;
-    if (name === 'disabled') this.disabled = true;
-    if (name === 'class') this.className = String(value);
+    if (name === 'hidden' || name === 'disabled') this.#reflect(name, true, false);
+    if (name === 'class') this.#reflect('className', String(value), false);
+    if (name === 'tabindex') this.#reflect('tabIndex', Number(value), false);
+    this.note(name);
   }
   getAttribute(name) { return name in this.attributes ? this.attributes[name] : null; }
-  removeAttribute(name) { delete this.attributes[name]; }
+  removeAttribute(name) {
+    if (name in this.attributes) this.note(name);
+    delete this.attributes[name];
+  }
   addEventListener(type, listener) { this.listeners[type] = listener; }
   click() { return this.listeners.click(); }
   // As in a browser: nothing that is hidden or not on the page takes the focus.
@@ -268,7 +305,10 @@ export function loadPage(folder, { language, search = '', without = [], globals 
     // What was removed from the page has lost the focus.
     get activeElement() { return root.focused && root.contains(root.focused) ? root.focused : null; },
     getElementById: $, createElement: (tag) => new FakeElement(tag), createElementNS: (_, tag) => new FakeElement(tag),
-    querySelectorAll: (selector) => root.querySelectorAll(selector), addEventListener() {},
+    querySelectorAll: (selector) => root.querySelectorAll(selector),
+    addEventListener(type, listener) { (this.listeners[type] ||= []).push(listener); },
+    removeEventListener(type, listener) { this.listeners[type] = (this.listeners[type] || []).filter((l) => l !== listener); },
+    dispatch(type) { for (const listener of this.listeners[type] || []) listener(); },
   };
   const location = { search: `?lang=${language}${search}`, hash: '', href: `app://page/index.html?lang=${language}` };
   Object.assign(window, { location, navigator: { language: 'fr' }, document });
@@ -346,4 +386,42 @@ export function createWalk(alike) {
       }).map(([key]) => key);
     },
   };
+}
+
+/* ---------- No network, one font ---------- */
+
+export const FONTS = 'fonts/';
+
+/* Every address that a file makes a page load, as [how, address]; and every way a script has to ask
+   for one without an element. `text` is a whole file. */
+export function loads(name, text) {
+  const all = (how, pattern) => [...text.matchAll(pattern)].map((m) => [how, m[2] ?? m[1]]);
+  if (name.endsWith('.css')) return [...all('url()', /url\(\s*(["']?)([^"')]*)\1\s*\)/g), ...all('@import', /@import\s+(["'])([^"']*)\1/g)];
+  if (name.endsWith('.html')) {
+    return [...text.matchAll(/<([a-z]+)([^>]*)>/gi)].flatMap(([, tag, rest]) => {
+      return [...rest.matchAll(/\s(src|href|srcset|data|poster|action|formaction|style|on\w+)\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)/gi)]
+        .filter(([, attribute, value]) => !(tag === 'a' && value.replace(/["']/g, '').startsWith('#') && attribute === 'href'))
+        .map(([, attribute, value]) => [`${tag} ${attribute}`, value.replace(/^["']|["']$/g, '')]);
+    });
+  }
+  return [
+    ...all('call', /(?<![\w.$])((?:window\.)?(?:fetch|importScripts|import)\s*\()/g),
+    ...all('call', /\b(XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon|serviceWorker|SharedWorker|Worker|RTCPeerConnection|FontFace|Image\s*\(|Audio\s*\()/g),
+  ];
+}
+
+// Anything that names another place, wherever it is written.
+export const outside = (address) => /^\s*(?:[a-z][a-z\d+.-]*:|\/\/|\\\\)/i.test(address);
+export const addresses = (text) => [...text.matchAll(/\b[a-z][a-z\d+.-]*:\/\/(?=[\w$[])[^\s"'`<>)]*|(?<=["'`(=])\/\/[\w-]+\.[^\s"'`<>)]*/gi)].map((m) => m[0]);
+
+// The parts of `unicode-range`, as [weight, from, to].
+export function fontRanges(css) {
+  return [...css.matchAll(/@font-face\s*{([^}]*)}/g)].flatMap(([, face]) => {
+    const [, weight] = face.match(/font-weight:\s*(\d+)/);
+    const [, ranges] = face.match(/unicode-range:\s*([^;]+);/);
+    return ranges.split(',').map((range) => {
+      const [, from, to = from] = range.trim().match(/^U\+([\dA-F]+)(?:-([\dA-F]+))?$/i) || assert.fail(`not understood: ${range}`);
+      return [weight, parseInt(from, 16), parseInt(to, 16)];
+    });
+  });
 }

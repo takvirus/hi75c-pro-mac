@@ -3,7 +3,7 @@
 **Ứng dụng macOS cho bàn phím cơ LEOBOG Hi75C Pro.** Đổi đèn, xem pin, xem bàn phím đang ở chế độ
 hệ điều hành nào và chỉnh cài đặt của bàn phím ngay trong một cửa sổ, không cần nhớ phím tắt Fn nào.
 
-![macOS 26](https://img.shields.io/badge/macOS-26-black) ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange) ![Phiên bản 0.15.1](https://img.shields.io/badge/phi%C3%AAn%20b%E1%BA%A3n-0.15.1-blue) ![Giấy phép MIT](https://img.shields.io/badge/gi%E1%BA%A5y%20ph%C3%A9p-MIT-green) ![Không chính thức](https://img.shields.io/badge/LEOBOG-kh%C3%B4ng%20ch%C3%ADnh%20th%E1%BB%A9c-lightgrey)
+![macOS 26](https://img.shields.io/badge/macOS-26-black) ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange) ![Phiên bản 0.15.2](https://img.shields.io/badge/phi%C3%AAn%20b%E1%BA%A3n-0.15.2-blue) ![Giấy phép MIT](https://img.shields.io/badge/gi%E1%BA%A5y%20ph%C3%A9p-MIT-green) ![Không chính thức](https://img.shields.io/badge/LEOBOG-kh%C3%B4ng%20ch%C3%ADnh%20th%E1%BB%A9c-lightgrey)
 
 [English](README.md) · **Tiếng Việt**
 
@@ -154,7 +154,7 @@ cd hi75c-pro && node check-data.mjs
 ```
 
 Muốn sửa giao diện mà không cần bàn phím: chạy một máy chủ file tĩnh bất kỳ ở thư mục
-`hi75c-app-ui/` rồi mở bằng trình duyệt. Thanh ở cuối trang giả lập dây, đầu thu, Bluetooth và
+này, nơi có `fonts/`, rồi mở `/hi75c-app-ui/` bằng trình duyệt. Thanh ở cuối trang giả lập dây, đầu thu, Bluetooth và
 các kiểu kết thúc của một lần ghi.
 
 Nên biết trước khi sửa phần nói chuyện với bàn phím:
@@ -194,4 +194,6 @@ Phát hành theo [giấy phép MIT](LICENSE).
 
 Bản app do `make-app.sh` dựng ra có kèm một bản [libusb](https://libusb.info), thư viện theo giấy phép
 LGPL 2.1; giấy phép của nó nằm trong app. Bộ icon là [Lucide](https://lucide.dev) (ISC).
+Phông chữ là [Be Vietnam Pro](https://github.com/bettergui/BeVietnamPro) (SIL Open Font License 1.1); các
+file phông nằm trong thư mục `fonts/` và trong app, nên app không tải gì từ mạng.
 Xem [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).

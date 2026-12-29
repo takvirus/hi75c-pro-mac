@@ -27,7 +27,7 @@ final class ResourceStoreTests: XCTestCase {
     /// The list comes from the folder, so a new kind of file without a MIME type goes red.
     func testEveryShippedFileIsServedWithItsType() throws {
         try copyShippedUI()
-        let expected = ["html": "text/html", "css": "text/css", "js": "text/javascript"]
+        let expected = ["html": "text/html", "css": "text/css", "js": "text/javascript", "woff2": "font/woff2"]
         var served: Set<String> = []
         for path in try FileManager.default.subpathsOfDirectory(atPath: root.path) {
             let file = root.appendingPathComponent(path)
@@ -44,7 +44,7 @@ final class ResourceStoreTests: XCTestCase {
         // Control: the scan saw both pages, and nothing meant for development.
         XCTAssertTrue(served.isSuperset(of: [
             "index.html", "app.js", "bridge.js", "effects.js", "style.css",
-            "shortcuts/index.html", "shortcuts/app.js", "shortcuts/data.js", "shortcuts/style.css",
+            "shortcuts/index.html", "shortcuts/app.js", "shortcuts/data.js", "shortcuts/style.css", "fonts/fonts.css", "fonts/be-vietnam-pro-latin-400-normal.woff2",
         ]), "\(served)")
         XCTAssertEqual(served.filter { $0.hasSuffix(".mjs") || $0.contains("/.") || $0.hasPrefix(".") }, [])
     }

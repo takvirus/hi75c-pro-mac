@@ -268,7 +268,7 @@ enum Backup {
 }
 
 enum ToolInfo {
-    static let version = "0.15.1"
+    static let version = "0.15.2"
     /// This build can write over Bluetooth and the 2.4G receiver, each behind a switch that is off until
     /// the user turns it on. `Scripts/make-dmg.sh` reads this line and checks that the guides say so.
     static let hasExperimentalWirelessWriting = true

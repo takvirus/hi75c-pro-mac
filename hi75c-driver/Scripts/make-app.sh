@@ -12,6 +12,7 @@ libusb="libusb-1.0.0.dylib"
 libusb_source="/opt/homebrew/opt/libusb/lib/$libusb"
 libusb_licence="/opt/homebrew/opt/libusb/COPYING"
 notices="$(cd "$package/.." && pwd)/THIRD-PARTY-NOTICES.md"
+font_licence="$(cd "$package/.." && pwd)/fonts/OFL.txt"
 
 fail() { echo "error: $*" >&2; exit 1; }
 source "$package/Scripts/scan-paths.sh"
@@ -23,6 +24,7 @@ version="$(sed -n 's/^ *static let version = "\([0-9][0-9.]*\)"$/\1/p' "$package
 # The app carries a copy of libusb, so it carries the licence too. Checked before the long build.
 grep -q "GNU LESSER GENERAL PUBLIC LICENSE" "$libusb_licence" || fail "libusb's licence is not at $libusb_licence"
 [[ -s "$notices" ]] || fail "there is no $notices"
+grep -q "SIL OPEN FONT LICENSE Version 1.1" "$font_licence" || fail "the font's licence is not at $font_licence"
 
 echo "== Building $name $version"
 swift build --package-path "$package" -c release --product Hi75App
@@ -44,6 +46,7 @@ bash "$package/Scripts/copy-ui.sh" "$contents/Resources/ui"
 mkdir -p "$contents/Resources/licenses"
 cp "$libusb_licence" "$contents/Resources/licenses/libusb-COPYING.txt"
 cp "$notices" "$contents/Resources/licenses/THIRD-PARTY-NOTICES.md"
+cp "$font_licence" "$contents/Resources/licenses/Be-Vietnam-Pro-OFL.txt"
 
 cat > "$contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -110,6 +113,7 @@ done
 [ -z "$(find "$contents/Resources" -name '.*' -o -name '*.mjs')" ] || fail "development files in the bundle"
 cmp "$libusb_licence" "$contents/Resources/licenses/libusb-COPYING.txt" || fail "libusb's licence is not in the bundle"
 cmp "$notices" "$contents/Resources/licenses/THIRD-PARTY-NOTICES.md" || fail "the notices are not in the bundle"
+cmp "$font_licence" "$contents/Resources/licenses/Be-Vietnam-Pro-OFL.txt" || fail "the font's licence is not in the bundle"
 
 # As it will be given away, signatures included. First the control: what was built still has them.
 require_scan_sees "$bin/Hi75App" "$checkout"
