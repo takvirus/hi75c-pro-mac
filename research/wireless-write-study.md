@@ -181,7 +181,7 @@ How the zero was established (population and positive control):
   directory and is not kept.)
 - Repos: Dahuum/aula-studio, JeremyChooCK/Leobog-Hi75-software, NollieL/SignalRgb_CN_Key,
   Sharky-shark-Blue/openaula-hi75 (issues disabled), SibteProf/keylux, Steiner2/hi75-konfigurator,
-  VanKhoiIT/LEOBOG, Zetsukae/leobog-hi75c-pro-patch, bakiakyol/aula-f75-hub,
+  Zetsukae/leobog-hi75c-pro-patch, bakiakyol/aula-f75-hub,
   charleshuang13/leobog-hi75c-mac, ckieking/leobog-hi75c-pro-webhid, cloudglides/aula-f75-linux,
   ddolls/Leobog-Hi75C-Pro-Firmware, ddolls/OpenLeobog, ddolls/Peripheral-Wireless-Battery,
   gbetokuon-stack/keyrgb-web, khaivn1996/Hi75CProArtemisNativeRGB, lalitmeena04/AULA-F75-Studio,

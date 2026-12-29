@@ -183,7 +183,6 @@ The protocol was measured on the keyboard, and cross-checked against what the co
 published about this keyboard family, among others
 [ddolls/OpenLeobog](https://github.com/ddolls/OpenLeobog),
 [Steiner2/hi75-konfigurator](https://github.com/Steiner2/hi75-konfigurator),
-[VanKhoiIT/LEOBOG](https://github.com/VanKhoiIT/LEOBOG),
 [charleshuang13/leobog-hi75c-mac](https://github.com/charleshuang13/leobog-hi75c-mac),
 [nuotu/leobog-one-webui](https://github.com/nuotu/leobog-one-webui) and
 [not-ayan/openaula](https://github.com/not-ayan/openaula). Thank you to their authors.

@@ -181,7 +181,6 @@ Nên biết trước khi sửa phần nói chuyện với bàn phím:
 Giao thức được đo trên bàn phím và đối chiếu với những gì cộng đồng đã công bố về dòng bàn phím
 này, trong đó có [ddolls/OpenLeobog](https://github.com/ddolls/OpenLeobog),
 [Steiner2/hi75-konfigurator](https://github.com/Steiner2/hi75-konfigurator),
-[VanKhoiIT/LEOBOG](https://github.com/VanKhoiIT/LEOBOG),
 [charleshuang13/leobog-hi75c-mac](https://github.com/charleshuang13/leobog-hi75c-mac),
 [nuotu/leobog-one-webui](https://github.com/nuotu/leobog-one-webui) và
 [not-ayan/openaula](https://github.com/not-ayan/openaula). Cảm ơn các tác giả.
