@@ -170,7 +170,8 @@ Things worth knowing before changing how the app talks to the keyboard:
 
 ## Known limits
 
-- Measured on one Hi75C Pro. Other units, firmware versions and LEOBOG models are untested.
+- Measured on one Hi75C Pro, the edition sold in Vietnam as "Phi Hành Gia" (Astronaut). Other
+  editions, units, firmware versions and LEOBOG models are untested.
 - Apple Silicon and macOS 26 only. The app is signed ad hoc, not notarised.
 - Brightness and speed changes over Bluetooth are implemented and tested in simulation, but have not
   yet been tried on the keyboard.

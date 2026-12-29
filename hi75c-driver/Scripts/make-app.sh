@@ -90,10 +90,12 @@ for binary in "$contents/MacOS/$name" "$contents/MacOS/hi75ctl"; do
 done
 
 # The debug entries of the symbol table name every source and object file by its full path, and so
-# the owner of this Mac. The bundled libusb has none. Before signing: it changes the files.
+# the owner of this Mac. -x removes them and the names of all local symbols, which nothing needs at
+# run time and which are over a third of each file. The bundled libusb has no such paths and stays
+# as Homebrew built it. Before signing: it changes the files.
 echo "== Removing the paths of this machine"
 for binary in "$contents/MacOS/$name" "$contents/MacOS/hi75ctl"; do
-    strip -S "$binary"
+    strip -x "$binary"
 done
 
 echo "== Signing, inside out"

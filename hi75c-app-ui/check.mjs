@@ -1545,7 +1545,7 @@ await check('page: the colour editor is there for effects with colours of their 
     assert.deepEqual(editorOn(page), { ...nothing, editor: true, input: true }, `${id}, a slot`);
     assert.equal(page.$('colour-input').value, '#0000ff');
     assert.equal(page.$('colour-save').disabled, true, 'nothing chosen yet');
-    assert.match(page.$('colour-note').textContent, /lưu trong bàn phím.*Fn \+ Tab.*LED/);
+    assert.match(page.$('colour-note').textContent, /lưu trong bàn phím.*LED/);
     assert.deepEqual(range(0, 6).map((slot) => ledOf(page, slot)), FX.COLORS.slice(0, 7).map((c) => `#${c.rgb}`));
     assert.deepEqual(markedOn(page), []);
     assert.equal(page.$('preview').vars['--led'], '#0000ff');
@@ -1680,7 +1680,7 @@ await check('page: the keyboard tab shows what the keyboard holds, known or not,
     assert.deepEqual(settingShown(page, 'knobMode'), [knobText, knobOn]);
     assert.equal(page.$('value-debounce').textContent, `Số ${debounce}`);
     const text = page.$('panel-keyboard').textContent;
-    for (const said of [/Bluetooth hoặc 2\.4G/, /Chưa kiểm chứng trên dòng máy này/, /Nhấn giữ núm/, /Chỉ xem\. Chưa đổi được/]) assert.match(text, said);
+    for (const said of [/Bluetooth hoặc 2\.4G/, /Chưa kiểm chứng trên dòng máy này/, /Nhấn giữ núm/, /Chỉ xem, chưa đổi được/]) assert.match(text, said);
     const controls = page.$('panel-keyboard').all().filter((el) => el.tag === 'button').map((el) => el.id);
     assert.deepEqual(controls, [2, 4, 10, 20, 40, 0].map((v) => `sleepTimer-${v}`).concat('knobMode-1', 'knobMode-0', 'lab-switch', 'air-switch', 'app-menuBar', 'app-login', 'backups-toggle', 'lab-toggle'), 'no control for debounce');
     await page.click('knobMode-0'); // from an unknown mode too
@@ -2176,7 +2176,7 @@ await check('receiver: while it is not allowed, or nothing was read whole, nothi
 await check('receiver: the pill, the battery and the strip say what it is, and a keyboard that does not answer is a state of its own', async () => {
   const page = await openReceiver();
   assert.deepEqual(pills(page), ['2.4G', 'Pin 87%', 'Chế độ Mac', '']);
-  assert.match(page.$('wireless-what').textContent, /2\.4G đang tắt.*chỉ xem được.*mục Không dây của thẻ Bàn phím/);
+  assert.match(page.$('wireless-what').textContent, /đầu thu 2\.4G, chỉ xem được.*bật ghi qua 2\.4G ở mục Không dây của thẻ Bàn phím/);
   assert.equal(page.$('effect-title').textContent, 'Sao lấp lánh');
   await page.click('tab-keyboard');
   assert.equal(page.$('value-sleepTimer').textContent.length > 0, true);
@@ -2262,7 +2262,7 @@ await check('receiver: off it the switch says what is needed and is off, and so 
     assert.match(page.$('panel-lab').textContent, /không gõ được nữa.*Fn \+ Esc 3 giây.*Hai công tắc đổi đèn.*mục Không dây/, name);
     assert.equal(seenIn(page, 'lab', 'lab-switch'), false, name);
     await page.click('tab-keyboard');
-    assert.match(page.$('lab-link').textContent, /^Cần đầu thu 2\.4G: cắm đầu thu vào máy Mac/, name);
+    assert.match(page.$('lab-link').textContent, /^Để dùng: cắm đầu thu, rút dây, gạt bàn phím sang 2\.4G\.$/, name);
     assert.equal(page.$('lab-switch').disabled, true, name);
   }
   // Allowed on the receiver, then moved: it can be taken back anywhere.
@@ -2807,7 +2807,7 @@ await check('air: each method has one place on the page, and the switch goes on 
 
 await check('air: the switch asks first and says plainly what may happen, in both languages', async () => {
   const page = await openAir({ isOn: false });
-  assert.match(said(page, 'wireless-what'), /đổi đèn qua Bluetooth đang tắt.*chỉ xem được.*cho phép đổi đèn qua Bluetooth ở mục Không dây của thẻ Bàn phím/);
+  assert.match(said(page, 'wireless-what'), /Đang nối Bluetooth, chỉ xem được.*bật đổi đèn qua Bluetooth ở mục Không dây của thẻ Bàn phím/);
   assert.equal(pressable(page, 'light').length, 0);
   await page.click('tab-keyboard');
   await page.click('air-switch');
@@ -2839,7 +2839,7 @@ await check('air: the switch asks first and says plainly what may happen, in bot
 await check('air: the four controls work from the settings the app knows, and nothing else on the page does', async () => {
   // The last read brought neither the effect nor its slot; the known settings have both.
   const page = await openAir({ change: (k) => { k.setWireless({ packets: [1, 9] }); k.typeKey(); } });
-  assert.match(said(page, 'wireless-what'), /Đổi được đèn qua Bluetooth.*Hiệu ứng 18.*cần dây USB-C/);
+  assert.match(said(page, 'wireless-what'), /Đổi đèn qua Bluetooth mất vài giây.*Chế độ game.*cần dây USB-C/);
   assert.match(said(page, 'air-source'), /đọc trọn qua 2\.4G lúc/);
   assert.equal(page.$('effectId-8').getAttribute('aria-checked'), 'true');
   assert.equal(page.$('effectId-18').disabled, true);
@@ -3169,7 +3169,7 @@ await check('wireless: the lighting tab offers the switch only where nothing but
       assert.deepEqual([page.$('lab-dialog').open || false, page.$('air-dialog').open || false, settingsOf(keyboard)], [false, false, before], name);
       continue;
     }
-    assert.match(said(page, 'wireless-what'), /đang tắt.*mục Không dây của thẻ Bàn phím/, name);
+    assert.match(said(page, 'wireless-what'), /chỉ xem được.*hoặc bật .*mục Không dây của thẻ Bàn phím/, name);
     assert.equal(pressable(page, 'light').length, 0, name);
     const [dialog, key] = way === 'receiver' ? ['lab', 'receiver'] : ['air', 'lighting'];
     await page.click('wireless-allow');
@@ -4458,7 +4458,7 @@ await check('app: both switches are off at first and on every way, the second on
     keyboard.setLoginAnswer('needs_approval');
     await page.click('app-login');
     assert.deepEqual(ownSwitches(page), [[true, true], [false, true]], 'as macOS has it, not as it was asked for');
-    assert.match(said(page, 'app-login-note'), /đang tắt trong Cài đặt hệ thống/);
+    assert.match(said(page, 'app-login-note'), /macOS đang tắt mục này.*Cài đặt hệ thống/);
     keyboard.setLoginAnswer('refused');
     await page.click('app-login');
     assert.deepEqual([ownSwitches(page)[1], /không cho mở/.test(said(page, 'app-login-error'))], [[false, true], true]);

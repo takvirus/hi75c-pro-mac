@@ -170,7 +170,8 @@ Nên biết trước khi sửa phần nói chuyện với bàn phím:
 
 ## Giới hạn đã biết
 
-- Mới đo trên một chiếc Hi75C Pro. Chiếc khác, bản firmware khác và các mẫu LEOBOG khác chưa được thử.
+- Mới đo trên một chiếc Hi75C Pro, bản Phi Hành Gia. Bản màu khác, chiếc khác, bản firmware khác và
+  các mẫu LEOBOG khác chưa được thử.
 - Chỉ chạy trên Apple Silicon với macOS 26. Ứng dụng ký tạm (ad hoc), chưa được Apple công chứng.
 - Đổi độ sáng và tốc độ qua Bluetooth đã làm và đã kiểm trong mô phỏng, nhưng chưa thử trên bàn phím.
 - Hẹn giờ ngủ và núm xoay đọc lại đúng giá trị đã ghi; bàn phím có làm đúng theo đó không thì người

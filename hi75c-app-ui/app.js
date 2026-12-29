@@ -2033,7 +2033,7 @@
       setMessage(error, lighting.state === 'review' ? '' : app.airError); // the box tells it then
       const isElsewhere = !lighting.isOn && !isOnBluetooth && !['locked', 'held', 'review'].includes(lighting.state);
       const level = isElsewhere ? 'info' : AIR_LEVELS[lighting.state];
-      setSigned(state, icon(LEVELS[level].icon), isElsewhere ? t('lab.bt.other') : AIR_STATES[lighting.state]);
+      setSigned(state, icon(LEVELS[level].icon), isElsewhere ? t('air.state.other') : AIR_STATES[lighting.state]);
       setProp(toBackups, 'hidden', lighting.state !== 'locked');
       setMessage(known, lighting.known ? airSourceText(lighting.known, formatDate) : '');
       setMessage(outcome, airOutcomeText(lighting, formatDate), outcomeSign(lighting.last));

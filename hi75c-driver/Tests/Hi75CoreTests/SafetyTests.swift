@@ -1708,7 +1708,7 @@ final class SafetyTests: XCTestCase {
             XCTAssertLessThan(sourced, try place("require_no_paths", in: text, isFirst: true))
             XCTAssertLessThan(try place(#"checkout="$(cd "$package/.." && pwd)""#, in: text), try place("require_no_paths", in: text, isFirst: true))
         }
-        let strip = try place(#"strip -S "$binary""#, in: app)
+        let strip = try place(#"strip -x "$binary""#, in: app)
         XCTAssertGreaterThan(strip, try place(#"cp "$bin/hi75ctl""#, in: app))
         XCTAssertLessThan(strip, try place("codesign", in: app, isFirst: true))
         let control = try place(#"require_scan_sees "$bin/Hi75App" "$checkout""#, in: app)

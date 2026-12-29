@@ -244,7 +244,7 @@
     'light.noSuchEffect': { vi: 'Bàn phím đang ở kiểu số {id}, kiểu mà dòng máy này không có nên đèn tắt. Chọn một hiệu ứng để bật lại.', en: 'The keyboard is set to mode {id}, which this model does not have, so the lighting is off. Choose an effect to turn it back on.' },
     'light.noColour': { vi: 'Hiệu ứng này tự phối màu nên không chọn màu được (theo bảng của hãng).', en: 'This effect uses its own colors, so you can’t choose one (according to the manufacturer’s table).' },
     'light.noSpeed': { vi: 'Hiệu ứng này đứng yên nên không có tốc độ (theo bảng của hãng).', en: 'This effect does not move, so it has no speed (according to the manufacturer’s table).' },
-    'light.noColourOrSpeed': { vi: 'Hiệu ứng này tự phối màu nên không chọn màu được, và đứng yên nên không có tốc độ (theo bảng của hãng).', en: 'This effect uses its own colors and does not move, so it has no color or speed to choose (according to the manufacturer’s table).' },
+    'light.noColourOrSpeed': { vi: 'Hiệu ứng này không có màu và tốc độ để chọn.', en: 'This effect has no color or speed to choose.' },
     'light.slow': { vi: 'Chậm', en: 'Slow' },
     'light.fast': { vi: 'Nhanh', en: 'Fast' },
     'light.changedColour': { vi: '{colour}, đã đổi từ {factory}', en: '{colour}, changed from {factory}' },
@@ -254,20 +254,20 @@
     'colour.save': { vi: 'Lưu màu', en: 'Save color' },
     'colour.reset': { vi: 'Về màu gốc', en: 'Reset to factory color' },
     'colour.change': { vi: 'Đổi màu ô này', en: 'Change this slot’s color' },
-    'colour.note': { vi: 'Màu lưu trong bàn phím, bấm Fn + Tab cũng sẽ gặp. Đèn LED không lên màu giống hệt màn hình.', en: 'The color is stored in the keyboard, so Fn + Tab reaches it too. The LEDs do not match the screen exactly.' },
+    'colour.note': { vi: 'Màu lưu trong bàn phím. Đèn LED không lên màu giống hệt màn hình.', en: 'The color is stored in the keyboard. The LEDs do not match the screen exactly.' },
     'colour.pickSlot': { vi: 'Muốn có màu riêng, hãy chọn một ô màu trước rồi đổi màu của ô đó.', en: 'To use a color of your own, choose a color slot first, then change its color.' },
     'colour.notRead': { vi: 'Chưa đọc được các màu trong bàn phím nên chưa đổi được.', en: 'The colors in the keyboard could not be read, so they can’t be changed yet.' },
 
     // Keyboard settings
     'settings.title': { vi: 'Cài đặt bàn phím', en: 'Keyboard settings' },
     'settings.sleep.where': { vi: 'Có tác dụng khi bàn phím chạy Bluetooth hoặc 2.4G.', en: 'Applies when the keyboard is on Bluetooth or 2.4 GHz.' },
-    'settings.sleep.unconfirmed': { vi: 'Chưa kiểm chứng trên dòng máy này: ứng dụng ghi rồi đọc lại đúng số, còn bàn phím có ngủ đúng giờ không thì bạn quan sát giúp.', en: 'Not confirmed on this model: the app writes the value and reads it back correctly, but whether the keyboard sleeps on time is for you to check.' },
-    'settings.knob.what': { vi: 'Xoay núm để chỉnh đèn hoặc chỉnh âm lượng. Nhấn giữ núm cũng đổi được.', en: 'Turn the knob to adjust the lighting or the volume. Pressing and holding the knob switches between them too.' },
-    'settings.knob.unconfirmed': { vi: 'Chưa kiểm chứng trên dòng máy này: đổi xong, xoay thử để xem.', en: 'Not confirmed on this model: after changing it, turn the knob to check.' },
-    'settings.debounce.viewOnly': { vi: 'Chỉ xem. Chưa đổi được từ ứng dụng vì các tài liệu ghi thang số khác nhau (0–4 hoặc 1–5).', en: 'View only. The app can’t change it yet, because sources disagree on the scale (0–4 or 1–5).' },
+    'settings.sleep.unconfirmed': { vi: 'Chưa kiểm chứng bàn phím có ngủ đúng giờ không.', en: 'Not verified that the keyboard sleeps on time.' },
+    'settings.knob.what': { vi: 'Nhấn giữ núm cũng đổi được.', en: 'Holding the knob down switches it too.' },
+    'settings.knob.unconfirmed': { vi: 'Chưa kiểm chứng trên dòng máy này.', en: 'Not verified on this model.' },
+    'settings.debounce.viewOnly': { vi: 'Chỉ xem, chưa đổi được từ ứng dụng.', en: 'View only. The app can’t change it yet.' },
 
     // Over Bluetooth
-    'wireless.viewOnly': { vi: 'Đang nối Bluetooth, và đổi đèn qua Bluetooth đang tắt, nên ứng dụng chỉ xem được. Muốn chỉnh, hãy cắm dây USB-C và gạt công tắc bàn phím sang chế độ dây, hoặc cho phép đổi đèn qua Bluetooth ở mục Không dây của thẻ Bàn phím.', en: 'Connected over Bluetooth, and lighting changes over Bluetooth are off, so the app is view only. To make changes, connect the USB-C cable and set the keyboard’s switch to wired mode, or allow lighting changes over Bluetooth in the Wireless section of the Keyboard tab.' },
+    'wireless.viewOnly': { vi: 'Đang nối Bluetooth, chỉ xem được. Muốn chỉnh: cắm dây USB-C, hoặc bật đổi đèn qua Bluetooth ở mục Không dây của thẻ Bàn phím.', en: 'Connected over Bluetooth, view only. To make changes, connect the USB-C cable, or turn on lighting changes over Bluetooth in the Wireless section of the Keyboard tab.' },
     'wireless.readAgain': { vi: 'Đọc lại', en: 'Read again' },
     'wireless.old': { vi: 'Số cũ, đọc lúc {time}', en: 'Old values, read at {time}' },
     'wireless.access.title': { vi: 'Cần thêm một quyền để đọc pin và cài đặt', en: 'One more permission is needed to read the battery and settings' },
@@ -302,8 +302,8 @@
     'wireless.read.showingOld': { vi: 'Đang hiện số cũ, đọc lúc {time}.', en: 'Showing old values, read at {time}.' },
 
     // Over the 2.4G receiver
-    'receiver.viewOnly': { vi: 'Đang dùng đầu thu 2.4G, và chỉnh đèn qua 2.4G đang tắt, nên ứng dụng chỉ xem được. Muốn chỉnh, hãy cắm dây USB-C, hoặc cho phép ghi qua đầu thu 2.4G ở mục Không dây của thẻ Bàn phím.', en: 'Connected through the 2.4G receiver, and lighting changes over 2.4G are off, so the app is view only. To make changes, connect the USB-C cable, or allow writing over the 2.4G receiver in the Wireless section of the Keyboard tab.' },
-    'receiver.lightingOnly': { vi: 'Qua đầu thu 2.4G chỉ chỉnh được đèn, mỗi lần mất vài giây. Màu tự đặt, núm xoay, hẹn giờ ngủ, đo và khôi phục vẫn cần dây USB-C.', en: 'Over the 2.4G receiver only the lighting can be changed, and each change takes a few seconds. Your own colors, the knob, the sleep timer, calibration, and restoring still need the USB-C cable.' },
+    'receiver.viewOnly': { vi: 'Đang dùng đầu thu 2.4G, chỉ xem được. Muốn chỉnh: cắm dây USB-C, hoặc bật ghi qua 2.4G ở mục Không dây của thẻ Bàn phím.', en: 'Connected through the 2.4G receiver, view only. To make changes, connect the USB-C cable, or turn on writing over 2.4G in the Wireless section of the Keyboard tab.' },
+    'receiver.lightingOnly': { vi: 'Qua 2.4G chỉ chỉnh được đèn, mỗi lần mất vài giây. Việc khác vẫn cần dây USB-C.', en: 'Over 2.4G only the lighting can be changed, a few seconds each time. Everything else still needs the USB-C cable.' },
     'receiver.notWhole': { vi: 'Đã cho phép chỉnh đèn qua đầu thu 2.4G, nhưng ứng dụng chưa đọc được trọn cài đặt nên chưa chỉnh được. Bấm Đọc lại.', en: 'Lighting changes over the 2.4G receiver are allowed, but the settings have not been read completely, so nothing can be changed yet. Click Read again.' },
 
     // The Wireless section and the Lab tab
@@ -315,7 +315,7 @@
     'lab.what': { vi: 'Đổi đèn qua đầu thu 2.4G đã chạy đúng trong các lần thử trên bàn phím này. Cách làm này vẫn còn mới, nên chỉ chạy khi bạn cho phép.', en: 'Changing the lighting over the 2.4G receiver worked in the tests on this keyboard. It is still new, so it runs only when you allow it.' },
     'lab.risk': { vi: 'Một bàn phím cùng họ từng không gõ được nữa sau khi bị ghi không dây một khối cài đặt không phải đọc từ chính nó. Ở đây ứng dụng chỉ gửi lại cài đặt vừa đọc từ bàn phím này, rồi đọc lại để kiểm tra.', en: 'A keyboard of a related model was once left unable to type after a wireless write of settings that were not read from it. Here the app sends back only settings it has just read from this keyboard, then reads them again to check.' },
     'lab.recover': { vi: 'Nếu có gì lạ, cắm dây USB-C và khôi phục một bản ở mục Sao lưu và khôi phục của thẻ Bàn phím. Giữ Fn + Esc 3 giây sẽ đưa bàn phím về cài đặt gốc của hãng.', en: 'If anything is off, connect the USB-C cable and restore a backup in the Backups and restore section of the Keyboard tab. Holding Fn + Esc for 3 seconds returns the keyboard to its factory settings.' },
-    'lab.link.other': { vi: 'Cần đầu thu 2.4G: cắm đầu thu vào máy Mac, rút dây USB-C, rồi gạt công tắc bàn phím sang 2.4G.', en: 'This needs the 2.4G receiver: plug it into your Mac, unplug the USB-C cable, and set the keyboard’s switch to 2.4G.' },
+    'lab.link.other': { vi: 'Để dùng: cắm đầu thu, rút dây, gạt bàn phím sang 2.4G.', en: 'To use this: plug in the receiver, unplug the cable, set the keyboard to 2.4G.' },
     'lab.link.noAccess': { vi: 'Đã thấy đầu thu 2.4G, nhưng macOS chưa cho quyền đọc. Mở thẻ Đèn để xin quyền.', en: 'The 2.4G receiver is here, but macOS has not given permission to read it. Request it in the Lighting tab.' },
     'lab.link.waiting': { vi: 'Đã thấy đầu thu 2.4G. Đang chờ đọc bàn phím.', en: 'The 2.4G receiver is here. Waiting to read the keyboard.' },
     'lab.link.silent': { vi: 'Đã thấy đầu thu 2.4G, nhưng bàn phím không trả lời. Gõ một phím, hoặc gạt công tắc sang 2.4G.', en: 'The 2.4G receiver is here, but the keyboard does not answer. Press a key, or set its switch to 2.4G.' },
@@ -324,15 +324,16 @@
     'lab.switch': { vi: 'Cho phép ghi qua đầu thu 2.4G', en: 'Allow writing over the 2.4G receiver' },
     'lab.switch.on': { vi: 'Đang bật', en: 'On' },
     'lab.switch.off': { vi: 'Đang tắt', en: 'Off' },
-    'lab.switch.what': { vi: 'Khi bật, thẻ Đèn chỉnh được hiệu ứng, độ sáng, tốc độ và ô màu qua 2.4G. Màu tự đặt, núm xoay, hẹn giờ ngủ, đo và khôi phục vẫn cần dây.', en: 'When this is on, the Lighting tab can change the effect, brightness, speed, and color slot over 2.4G. Your own colors, the knob, the sleep timer, calibration, and restoring still need the cable.' },
+    'lab.switch.what': { vi: 'Đổi hiệu ứng, độ sáng, tốc độ và ô màu qua 2.4G. Việc khác vẫn cần dây.', en: 'Change the effect, brightness, speed, and color slot over 2.4G. Everything else still needs the cable.' },
     'lab.dialog.sent': { vi: 'Mỗi lần chỉnh đèn, ứng dụng gửi mười khung, mỗi khung 20 byte. Chúng mang chính cài đặt vừa đọc từ bàn phím, chỉ khác các byte của đèn. Ngoài việc này, công tắc không mở thêm gì.', en: 'For each lighting change, the app sends ten frames of 20 bytes. They carry the settings just read from the keyboard, with only the lighting bytes changed. The switch allows nothing else.' },
     'lab.dialog.undo': { vi: 'Khung nào bàn phím không xác nhận thì được gửi lại, nhiều nhất ba lần; riêng khung cuối không bao giờ được gửi lại một mình. Đọc lại không đúng thì ứng dụng ghi lại cả mười khung một lần nữa; vẫn không đúng thì gửi lại toàn bộ cài đặt cũ, cũng mười khung.', en: 'A frame the keyboard does not confirm is sent again, three times at most; only the last frame is never sent again by itself. If reading back shows anything else, the app writes all ten once more; if that fails, it sends all the old settings again, also as ten frames.' },
     'lab.dialog.title': { vi: 'Cho phép ghi qua đầu thu 2.4G?', en: 'Allow writing over the 2.4G receiver?' },
     'lab.dialog.confirm': { vi: 'Cho phép ghi', en: 'Allow writing' },
     'air.title': { vi: 'Đổi đèn qua Bluetooth', en: 'Lighting over Bluetooth' },
-    'air.what': { vi: 'Khi bật, thẻ Đèn đổi được hiệu ứng, độ sáng, tốc độ và màu qua Bluetooth. Ứng dụng ghi từ bản cài đặt trọn mà nó biết, và kiểm tra bản đó với bàn phím trước mỗi lần ghi.', en: 'When this is on, the Lighting tab can change the effect, brightness, speed, and color over Bluetooth. The app writes from the complete settings it knows, and checks them against the keyboard before each write.' },
+    'air.what': { vi: 'Đổi hiệu ứng, độ sáng, tốc độ và màu qua Bluetooth.', en: 'Change the effect, brightness, speed, and color over Bluetooth.' },
     'air.switch': { vi: 'Cho phép đổi đèn qua Bluetooth', en: 'Allow lighting changes over Bluetooth' },
-    'air.state.ready': { vi: 'Đổi được đèn qua Bluetooth, mỗi lần mất vài giây. Hiệu ứng 18 (chế độ chơi game), màu tự đặt, núm xoay và hẹn giờ ngủ vẫn cần dây USB-C.', en: 'The lighting can be changed over Bluetooth, and each change takes a few seconds. Effect 18 (game mode), your own colors, the knob, and the sleep timer still need the USB-C cable.' },
+    'air.state.other': { vi: 'Để bật: rút dây, gạt bàn phím sang Bluetooth.', en: 'To turn this on: unplug the cable and set the keyboard to Bluetooth.' },
+    'air.state.ready': { vi: 'Đổi đèn qua Bluetooth mất vài giây mỗi lần. Chế độ game và các cài đặt khác vẫn cần dây USB-C.', en: 'Each lighting change over Bluetooth takes a few seconds. Game mode and the other settings still need the USB-C cable.' },
     'air.state.locked': { vi: 'Ghi qua Bluetooth đã khóa sau một kết quả không như dự kiến. Hãy cắm dây USB-C và khôi phục một bản ở mục Sao lưu và khôi phục của thẻ Bàn phím.', en: 'Writing over Bluetooth is locked after a result that was not expected. Connect the USB-C cable and restore a backup in the Backups and restore section of the Keyboard tab.' },
     'air.state.held': { vi: 'Lần đổi đèn gần nhất kết thúc không rõ ràng nên tạm dừng ghi. Gạt bàn phím sang 2.4G một lần để ứng dụng đọc lại trọn cài đặt.', en: 'The last lighting change did not end clearly, so writing is on hold. Switch the keyboard to 2.4G once so that the app can read all the settings again.' },
     'air.state.review': { vi: 'Tạm dừng đổi đèn qua Bluetooth: lần đọc trọn gần nhất có byte khác với dự kiến. Xem các byte đó ở thẻ Đèn.', en: 'Lighting changes over Bluetooth are on hold: the last complete read has bytes that were not expected. They are shown in the Lighting tab.' },
@@ -736,12 +737,12 @@
 
     // The App section of the Keyboard tab
     'app.menuBar': { vi: 'Giữ trên thanh menu', en: 'Keep in the menu bar' },
-    'app.menuBar.what': { vi: 'Khi bật, đóng cửa sổ không còn thoát ứng dụng: biểu tượng trên thanh menu vẫn ở lại để xem pin, đổi hiệu ứng và độ sáng. Muốn thoát, chọn Thoát Hi75C Pro trong menu đó.', en: 'When this is on, closing the window no longer quits the app: its icon stays in the menu bar and shows the battery, the effects, and the brightness. To quit, choose Quit Hi75C Pro in that menu.' },
+    'app.menuBar.what': { vi: 'Đóng cửa sổ, ứng dụng vẫn ở trên thanh menu để xem pin và đổi đèn. Thoát từ menu đó.', en: 'Closing the window leaves the app in the menu bar, to see the battery and change the lighting. Quit from that menu.' },
     'app.login': { vi: 'Mở khi đăng nhập', en: 'Open at login' },
-    'app.login.what': { vi: 'Nhờ macOS mở ứng dụng khi bạn đăng nhập. macOS quyết định việc này, và công tắc cho biết macOS có nhận hay không.', en: 'Asks macOS to open the app when you log in. That is up to macOS, and the switch shows whether macOS took it.' },
+    'app.login.what': { vi: 'Tự mở khi bạn đăng nhập máy Mac.', en: 'Opens the app when you log in to the Mac.' },
     'app.login.needsMenuBar': { vi: 'Cần bật Giữ trên thanh menu trước.', en: 'Turn on Keep in the menu bar first.' },
     'app.login.alone': { vi: 'macOS vẫn mở ứng dụng khi đăng nhập, và mở cả cửa sổ vì Giữ trên thanh menu đang tắt. Tắt ở đây nếu bạn không muốn.', en: 'macOS still opens the app at login, with its window, because Keep in the menu bar is off. Turn this off if you do not want it.' },
-    'app.login.needsApproval': { vi: 'macOS chưa mở ứng dụng khi đăng nhập: mục này đang tắt trong Cài đặt hệ thống, Cài đặt chung, Mục đăng nhập. Hãy bật Hi75C Pro ở đó.', en: 'macOS does not open the app at login yet: it is switched off in System Settings, General, Login Items. Turn on Hi75C Pro there.' },
+    'app.login.needsApproval': { vi: 'macOS đang tắt mục này. Bật Hi75C Pro trong Cài đặt hệ thống, Cài đặt chung, Mục đăng nhập.', en: 'macOS has this switched off. Turn on Hi75C Pro in System Settings, General, Login Items.' },
     'app.login.gone': { vi: 'macOS không còn mở ứng dụng khi đăng nhập. Bật lại nếu bạn vẫn muốn.', en: 'macOS no longer opens the app at login. Turn this on again if you still want it.' },
 
     // Names of the effects, of the seven colors and of what the knob does. The English names of the
