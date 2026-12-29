@@ -35,34 +35,36 @@ public struct ReceiverEditing: Sendable {
     public static var toolVersion: String { ToolInfo.version }
 
     private let supportDirectory: URL
+    private let look: BackupLook
     /// Replaced only by tests, to prove that the guard stops a buggy edit.
     var compute: @Sendable (ConfigEdit, ValidatedConfig, Calibration?) throws -> ValidatedConfig = {
         try $0.result(from: $1, calibration: $2)
     }
 
-    public init(supportDirectory: URL) { self.supportDirectory = supportDirectory }
+    public init(supportDirectory: URL) {
+        self.supportDirectory = supportDirectory
+        look = BackupLook(supportDirectory: supportDirectory)
+    }
 
     /// Ctrl-C, `kill` and logging out wait until `work` is over, as with a write over the cable.
     public static func uninterrupted<T>(_ work: () throws -> T) throws -> T { try CriticalSection.deferringSignals(work) }
 
     // MARK: The way back
 
-    /// Whether the cable could put things right: the original backup is there and undamaged, and so is
-    /// one the user had. Changes nothing.
+    /// Whether the cable could put things right, see `Backup.isWayBack`. Read from the disk each time:
+    /// asked before a write.
     public func canBeUndoneOverTheCable() -> Bool {
-        let root = Backup.root(in: supportDirectory)
-        let entries = Backup.list(root: root)
-        guard case .saved = OriginalBackup.state(among: entries, in: supportDirectory) else { return false }
-        return entries.contains { !$0.meta.isOfSelfTest && Backup.isSound($0, root: root) }
+        Backup.isWayBack(among: Backup.list(root: Backup.root(in: supportDirectory)), in: supportDirectory)
     }
+
+    /// The same for the page, which asks every 2 s: a backup damaged in place may not be noticed. Never
+    /// enough to write.
+    public func seemsUndoableOverTheCable() -> Bool { look.hasWayBack }
 
     /// Where `block` differs from the newest sound backup, for the user to see. The backup itself stays
     /// in here.
     public func differencesFromNewestBackup(_ block: [UInt8]) -> (id: String, changes: [ByteChange])? {
-        let root = Backup.root(in: supportDirectory)
-        guard let block = ConfigBlock(block),
-            let entry = Backup.list(root: root).first(where: { !$0.meta.isOfSelfTest && Backup.isSound($0, root: root) })
-        else { return nil }
+        guard let block = ConfigBlock(block), let entry = look.newest else { return nil }
         return (entry.id, entry.config.changes(to: block))
     }
 

@@ -122,6 +122,14 @@ struct BackupLabel: Equatable {
 }
 
 enum Backup {
+    /// Goes up whenever this process has written or deleted a backup, see `BackupLook`.
+    static var generation: Int { changes.withLock { changeCount } }
+    private static let changes = NSLock()
+    /// Touched only under `changes`.
+    nonisolated(unsafe) private static var changeCount = 0
+
+    static func noteChange() { changes.withLock { changeCount += 1 } }
+
     static func root(in supportDirectory: URL) -> URL {
         supportDirectory.appendingPathComponent("backups", isDirectory: true)
     }
@@ -153,7 +161,8 @@ enum Backup {
     static func write(
         modelID: UInt8, config: ConfigBlock, palette: [UInt8]?, label: BackupLabel, root: URL, date: Date
     ) throws -> URL {
-        try Storage.perform {
+        defer { noteChange() }
+        return try Storage.perform {
             let folder = Storage.freshURL(in: root, name: Storage.fileStamp(date))
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             var files: [String: BackupMeta.File] = [:]
@@ -161,7 +170,7 @@ enum Backup {
                 guard let bytes else { continue }
                 let url = folder.appendingPathComponent(name)
                 try Data(bytes).write(to: url, options: .withoutOverwriting)
-                let stored = try Data(contentsOf: url)
+                let stored = try Disk.data(at: url)
                 guard stored == Data(bytes) else {
                     throw Hi75Error.file(Strings.readBackDiffers(name))
                 }
@@ -189,7 +198,7 @@ enum Backup {
 
     /// The same list, but a folder that cannot be read is an error and not an empty list.
     static func entries(root: URL) throws -> [Entry] {
-        try Storage.perform { try FileManager.default.contentsOfDirectory(atPath: root.path) }
+        try Storage.perform { try Disk.names(in: root) }
             .compactMap { try? entry(id: $0, root: root) }.sorted(by: isNewer)
     }
 
@@ -208,13 +217,21 @@ enum Backup {
         return entry.meta.files["palette.bin"] == nil || (try? loadPalette(id: entry.id, root: root)) != nil
     }
 
+    /// The cable could put things right: the original backup is there and undamaged, and so is one the
+    /// user had. Changes nothing.
+    static func isWayBack(among entries: [Entry], in supportDirectory: URL) -> Bool {
+        let root = root(in: supportDirectory)
+        guard case .saved = OriginalBackup.state(among: entries, in: supportDirectory) else { return false }
+        return entries.contains { !$0.meta.isOfSelfTest && isSound($0, root: root) }
+    }
+
     /// The folder of the backup holds the files that make it up, and nothing else: no file of somebody
     /// else's, no folder and no link.
     static func holdsNothingElse(_ entry: Entry, root: URL) -> Bool {
         let folder = root.appendingPathComponent(entry.id, isDirectory: true)
         let expected = Set(entry.meta.files.keys).union(["meta.json"])
         guard expected.isSubset(of: ["config.bin", "palette.bin", "meta.json"]),
-            let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path), Set(names) == expected
+            let names = try? Disk.names(in: folder), Set(names) == expected
         else { return false }
         return names.allSatisfy {
             let path = folder.appendingPathComponent($0).path
@@ -244,7 +261,7 @@ enum Backup {
         guard let file = meta.files["palette.bin"] else {
             throw Hi75Error.backupInvalid(Strings.backupWithoutPalette)
         }
-        guard let data = try? Data(contentsOf: root.appendingPathComponent(id).appendingPathComponent("palette.bin")),
+        guard let data = try? Disk.data(at: root.appendingPathComponent(id).appendingPathComponent("palette.bin")),
             file.sha256 == Hex.sha256(data)
         else { throw Hi75Error.backupInvalid(Strings.checksumDiffers("palette.bin")) }
         return try SavedPalette(Array(data))
@@ -258,9 +275,9 @@ enum Backup {
         let folder = root.appendingPathComponent(id, isDirectory: true)
         let type = try? FileManager.default.attributesOfItem(atPath: folder.path)[.type] as? FileAttributeType
         guard type == .typeDirectory else { throw Hi75Error.backupNotFound(id) } // a symlink is refused too
-        guard let json = try? Data(contentsOf: folder.appendingPathComponent("meta.json")),
+        guard let json = try? Disk.data(at: folder.appendingPathComponent("meta.json")),
             let meta = try? JSONDecoder().decode(BackupMeta.self, from: json),
-            let data = try? Data(contentsOf: folder.appendingPathComponent("config.bin")),
+            let data = try? Disk.data(at: folder.appendingPathComponent("config.bin")),
             let config = ConfigBlock(Array(data))
         else { throw Hi75Error.backupInvalid(Strings.backupDamaged) }
         return Entry(id: id, meta: meta, config: config)

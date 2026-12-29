@@ -139,7 +139,7 @@ struct CalibrationStore {
 
     /// A missing, damaged or inconsistent file all mean the same thing: not calibrated.
     func load() -> Calibration? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
+        guard let data = try? Disk.data(at: url) else { return nil }
         return try? JSONDecoder().decode(Calibration.self, from: data)
     }
 

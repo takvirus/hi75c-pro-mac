@@ -267,7 +267,7 @@ public final class LabStore: @unchecked Sendable {
     /// to its end, may hide a bad outcome: locked.
     func load() -> LabMemory {
         guard FileManager.default.fileExists(atPath: url.path) else { return LabMemory() }
-        guard let data = try? Data(contentsOf: url), var memory = try? JSONDecoder().decode(LabMemory.self, from: data) else {
+        guard let data = try? Disk.data(at: url), var memory = try? JSONDecoder().decode(LabMemory.self, from: data) else {
             return LabMemory(isLocked: true)
         }
         if memory.running != nil { memory.isLocked = true }

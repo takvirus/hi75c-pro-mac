@@ -78,7 +78,7 @@ extension Controller {
     }
 
     func state(_ config: ConfigBlock) -> StateReply {
-        StateReply(config, calibration: calibrationStore.load(), palette: shownPalette.bytes)
+        StateReply(config, calibration: calibrationToShow(), palette: shownPalette.bytes)
     }
 }
 

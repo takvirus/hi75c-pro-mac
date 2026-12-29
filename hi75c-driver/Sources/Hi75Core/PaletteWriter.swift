@@ -94,7 +94,7 @@ enum OriginalPalette {
     }
 
     static func load(from supportDirectory: URL) throws -> SavedPalette {
-        guard let data = try? Data(contentsOf: url(in: supportDirectory)) else { throw Hi75Error.backupNotFound(id) }
+        guard let data = try? Disk.data(at: url(in: supportDirectory)) else { throw Hi75Error.backupNotFound(id) }
         return try SavedPalette(Array(data))
     }
 
@@ -114,7 +114,7 @@ enum OriginalPalette {
                 defer { try? FileManager.default.removeItem(at: draft) }
                 try Data(palette.bytes).write(to: draft, options: .withoutOverwriting)
                 try FileManager.default.moveItem(at: draft, to: target)
-                guard try Data(contentsOf: target) == Data(palette.bytes) else {
+                guard try Disk.data(at: target) == Data(palette.bytes) else {
                     throw Hi75Error.file(Strings.readBackDiffers(target.lastPathComponent))
                 }
             }

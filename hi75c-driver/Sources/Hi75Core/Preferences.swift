@@ -97,7 +97,7 @@ public final class PreferencesStore: Sendable {
     public init(directory: URL) { url = directory.appendingPathComponent(Self.fileName) }
 
     public func load() -> Preferences {
-        guard let data = try? Data(contentsOf: url) else { return Preferences() }
+        guard let data = try? Disk.data(at: url) else { return Preferences() }
         return (try? JSONDecoder().decode(Preferences.self, from: data)) ?? Preferences()
     }
 
@@ -108,7 +108,7 @@ public final class PreferencesStore: Sendable {
             change(&preferences)
             try Storage.perform {
                 let known = try JSONSerialization.jsonObject(with: JSONEncoder().encode(preferences)) as? [String: Any] ?? [:]
-                var object = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any] ?? [:]
+                var object = (try? JSONSerialization.jsonObject(with: Disk.data(at: url))) as? [String: Any] ?? [:]
                 for key in Preferences.keys { object[key] = known[key] } // nil removes it
                 try FileManager.default.createDirectory(
                     at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

@@ -231,7 +231,7 @@ final class CensusStore: @unchecked Sendable {
 
     init(directory: URL) {
         self.directory = directory
-        report = (try? Data(contentsOf: directory.appendingPathComponent(Self.reportFile))).flatMap { try? JSONDecoder().decode(CensusReport.self, from: $0) }
+        report = (try? Disk.data(at: directory.appendingPathComponent(Self.reportFile))).flatMap { try? JSONDecoder().decode(CensusReport.self, from: $0) }
     }
 
     var last: CensusReport? { lock.withLock { report } }
@@ -248,7 +248,7 @@ final class CensusStore: @unchecked Sendable {
 
     /// Nil if there is none, or it is no block.
     func knownBlock() -> KnownBlock? {
-        guard let data = try? Data(contentsOf: directory.appendingPathComponent(Self.blockFile)),
+        guard let data = try? Disk.data(at: directory.appendingPathComponent(Self.blockFile)),
             let file = try? JSONDecoder().decode(BlockFile.self, from: data), let readAt = try? Date(file.readAt, strategy: .iso8601),
             let bytes = ReceiverBlock.bytes(ofHex: file.block), bytes.count == ReceiverBlock.size, bytes.suffix(2) == ReceiverBlock.trailer
         else { return nil }

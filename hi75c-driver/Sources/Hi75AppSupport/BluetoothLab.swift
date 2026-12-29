@@ -226,7 +226,7 @@ final class BluetoothStore: Sendable {
     /// to its end, may hide a bad outcome: locked.
     func load() -> BluetoothMemory {
         guard FileManager.default.fileExists(atPath: url.path) else { return BluetoothMemory() }
-        guard let data = try? Data(contentsOf: url), var memory = try? JSONDecoder().decode(BluetoothMemory.self, from: data) else {
+        guard let data = try? Disk.data(at: url), var memory = try? JSONDecoder().decode(BluetoothMemory.self, from: data) else {
             return BluetoothMemory(isLocked: true)
         }
         if memory.running != nil { memory.isLocked = true }

@@ -43,7 +43,7 @@ enum OriginalBackup {
         guard FileManager.default.fileExists(atPath: file.path) else {
             return candidate(among: entries, root: root).map(State.saved) ?? .none
         }
-        guard let data = try? Data(contentsOf: file), let note = try? JSONDecoder().decode(Note.self, from: data) else {
+        guard let data = try? Disk.data(at: file), let note = try? JSONDecoder().decode(Note.self, from: data) else {
             return .damaged(nil)
         }
         do {
@@ -74,7 +74,7 @@ enum OriginalBackup {
 
     private static func note(on entry: Backup.Entry, root: URL) -> Note? {
         let meta = root.appendingPathComponent(entry.id).appendingPathComponent("meta.json")
-        return (try? Data(contentsOf: meta)).map {
+        return (try? Disk.data(at: meta)).map {
             Note(id: entry.id, createdAt: entry.meta.timestamp, metaSHA256: Hex.sha256($0))
         }
     }
@@ -109,7 +109,7 @@ struct BackupKeeper {
     }
 
     private func names() -> Set<String> {
-        Set((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [])
+        Set((try? Disk.names(in: root)) ?? [])
     }
 
     private func cleanUp(sparing made: Set<String>) throws {
@@ -128,6 +128,7 @@ struct BackupKeeper {
         for entry in sound.reversed() where surplus.contains(entry.id) && Backup.holdsNothingElse(entry, root: root) {
             // The one place where a backup is deleted; see `SafetyTests`. One that resists stops no other.
             try? FileManager.default.removeItem(at: root.appendingPathComponent(entry.id, isDirectory: true))
+            Backup.noteChange()
         }
     }
 }

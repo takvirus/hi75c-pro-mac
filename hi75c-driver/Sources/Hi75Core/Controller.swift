@@ -15,6 +15,10 @@ public final class Controller: @unchecked Sendable { // all stored closures are 
     let calibrationStore: CalibrationStore
     /// Touched only while the device lock is held.
     var shownPalette = ShownPalette()
+    // What a poll shows of the files, without reading them again each time. Likewise under the lock.
+    let backupLook: BackupLook
+    let shownCalibration = Remembered<Calibration?>()
+    private let shownOriginalPalette = Remembered<OriginalPaletteState>()
 
     /// `calibrationFile` and `lockFile` default to `calibration.json` and `device.lock` in the
     /// support folder. Everything that talks to the keyboard must use the same lock file.
@@ -50,6 +54,7 @@ public final class Controller: @unchecked Sendable { // all stored closures are 
         self.criticalSection = criticalSection
         self.supportDirectory = supportDirectory
         backupRoot = Backup.root(in: supportDirectory)
+        backupLook = BackupLook(supportDirectory: supportDirectory)
         backupKeeper = BackupKeeper(supportDirectory: supportDirectory, isCheck: isCheck)
         calibrationStore = CalibrationStore(
             url: calibrationFile ?? supportDirectory.appendingPathComponent("calibration.json"))
@@ -70,11 +75,16 @@ public final class Controller: @unchecked Sendable { // all stored closures are 
                 connection: wired ? .wired : .none, dongle: devices.contains(.dongle),
                 model: model.map { String(format: "%02X", $0) },
                 osMode: config.flatMap { $0.hasValidTrailer ? Int($0[ConfigField.osMode]) : nil },
-                calibration: calibrationStore.load().map(CalibrationReply.init),
-                backups: Backup.list(root: backupRoot).count,
-                originalPalette: OriginalPalette.state(in: supportDirectory), version: ToolInfo.version)
+                calibration: calibrationToShow().map(CalibrationReply.init),
+                backups: backupLook.count,
+                originalPalette: shownOriginalPalette.value(of: OriginalPalette.url(in: supportDirectory)) {
+                    OriginalPalette.state(in: supportDirectory)
+                }, version: ToolInfo.version)
         }
     }
+
+    /// Only to be shown. A write asks `calibrationStore` itself.
+    func calibrationToShow() -> Calibration? { shownCalibration.value(of: calibrationStore.url, read: calibrationStore.load) }
 
     public func readState() throws -> StateReply {
         try keyboard.withDevice { transport in

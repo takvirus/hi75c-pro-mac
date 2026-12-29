@@ -98,7 +98,9 @@ final class BluetoothDesk: @unchecked Sendable {
     private let store: BluetoothStore
     /// Reads the backups from the disk, so it is never asked under `lock`: the writer takes that between
     /// a packet and its echo. Replaced only by tests.
-    var hasWayBack: () -> Bool
+    var hasWayBack: () -> Bool { didSet { seemsToHaveWayBack = hasWayBack } }
+    /// For the page only, and cheap: it asks every 2 s.
+    private var seemsToHaveWayBack: () -> Bool
     private let lock = NSLock()
     /// All touched only under `lock`.
     private var memory: BluetoothMemory
@@ -120,6 +122,7 @@ final class BluetoothDesk: @unchecked Sendable {
         self.editing = editing
         self.journal = journal
         hasWayBack = editing.canBeUndoneOverTheCable
+        seemsToHaveWayBack = editing.seemsUndoableOverTheCable
         store = BluetoothStore(directory: directory)
         memory = store.load()
         knownStore = BluetoothKnownStore(directory: directory)
@@ -472,7 +475,7 @@ final class BluetoothDesk: @unchecked Sendable {
         let facts = facts(situation)
         var known: Bool?
         func isBackedUp() -> Bool { // looked up once, if at all
-            let answer = known ?? hasWayBack()
+            let answer = known ?? seemsToHaveWayBack()
             known = answer
             return answer
         }

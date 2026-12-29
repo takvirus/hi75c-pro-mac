@@ -1094,12 +1094,13 @@ final class SafetyTests: XCTestCase {
         let editing = code(try XCTUnwrap(sources()["Hi75Core/ReceiverEditing.swift"]))
         XCTAssertEqual(try matches(#"^ {4}public (?:static )?(func .*|init.*) \{"#, in: editing).map { $0.components(separatedBy: " { ")[0] }, [
             "init(supportDirectory: URL)", "func uninterrupted<T>(_ work: () throws -> T) throws -> T", "func canBeUndoneOverTheCable() -> Bool",
+            "func seemsUndoableOverTheCable() -> Bool",
             "func differencesFromNewestBackup(_ block: [UInt8]) -> (id: String, changes: [ByteChange])?",
             "func lighting(_ change: Lighting, on block: [UInt8]) throws -> [UInt8]", "func otherEffect(on block: [UInt8]) throws -> [UInt8]",
             "func otherBrightness(on block: [UInt8], within range: Range<Int>) throws -> [UInt8]",
         ])
         XCTAssertEqual(try matches(#"\b(Backup\.\w+|OriginalBackup\.\w+)"#, in: editing).sorted(), [
-            "Backup.isSound", "Backup.isSound", "Backup.list", "Backup.list", "Backup.root", "Backup.root", "OriginalBackup.state",
+            "Backup.isWayBack", "Backup.list", "Backup.root",
         ], "looks, and never loads one to write it")
         XCTAssertEqual(try lines(containing: "ReceiverEditing").filter { !$0.hasPrefix("Hi75AppSupport/Receiver") && !$0.hasPrefix("Hi75AppSupport/Bluetooth") }, [
             "Hi75AppSupport/BridgeService.swift: private static func lighting(_ request: BridgeRequest) throws -> ReceiverEditing.Lighting {",

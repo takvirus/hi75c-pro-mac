@@ -105,7 +105,7 @@ final class BluetoothKnownStore: Sendable {
 
     /// Anything missing or wrong in the file is the same as no file: nothing is known.
     func load() -> BluetoothKnown? {
-        guard let data = try? Data(contentsOf: url), let file = try? JSONDecoder().decode(File.self, from: data),
+        guard let data = try? Disk.data(at: url), let file = try? JSONDecoder().decode(File.self, from: data),
             let text = file.block, let bytes = ReceiverBlock.bytes(ofHex: text), bytes.count == ReceiverBlock.size,
             bytes.suffix(2) == ReceiverBlock.trailer, bytes[BluetoothBlock.linkFlagOffset] == BluetoothBlock.bluetoothFlag,
             let source = file.source, let at = file.at, let writes = file.writes, writes >= 0, let isStale = file.isStale
